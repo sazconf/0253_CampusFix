@@ -46,10 +46,9 @@ This document tracks the strategic development milestones and genuine commit his
 
 | Commit Hash | Milestone / Scope | Commit Summary Message |
 | :--- | :--- | :--- |
-| `[HASH]` | Milestone 1 | `build: configure gradle version catalog libs.versions.toml for compose and android sdk 37` |
-| `[HASH]` | Milestone 1 | `refactor: update application package namespace to com.sazconf.campusfix` |
-| `[HASH]` | Milestone 1 | `style: implement Material 3 brand palette, typography, and dark/light theme support` |
-| `[HASH]` | Milestone 1 | `feat: establish project architecture structure for core, data, domain, and feature packages` |
-| `[HASH]` | Milestone 1 | `feat: implement compose navigation host baseline and launchable home screen` |
-| `[HASH]` | Milestone 1 | `docs: add README.md, comprehensive .gitignore, and development ROADMAP.md` |
-| `[HASH]` | Milestone 1 | `chore: initialize repository main branch and setup remote origin` |
+| `55d8a27` | Milestone 1 | `build: configure gradle version catalog and project dependencies` |
+| `394d33b` | Milestone 1 | `refactor: update application package namespace to com.sazconf.campusfix` |
+| `1628dcc` | Milestone 1 | `style: implement Material 3 brand palette, typography, and dark/light theme support` |
+| `b8f2539` | Milestone 1 | `feat: establish project architecture structure for core, data, and domain packages` |
+| `680075f` | Milestone 1 | `feat: implement compose navigation host baseline and launchable home screen` |
+| `62504fa` | Milestone 1 | `docs: add README.md, comprehensive .gitignore, and development ROADMAP.md` |
