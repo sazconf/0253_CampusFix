@@ -1,0 +1,254 @@
+package com.sazconf.campusfix.core.navigation
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import com.sazconf.campusfix.core.di.AppContainer
+import com.sazconf.campusfix.domain.model.User
+import com.sazconf.campusfix.domain.model.UserRole
+import com.sazconf.campusfix.feature.auth.LoginScreen
+import com.sazconf.campusfix.feature.auth.LoginViewModel
+import com.sazconf.campusfix.feature.auth.RegisterScreen
+import com.sazconf.campusfix.feature.auth.RegisterViewModel
+import com.sazconf.campusfix.feature.auth.SessionUiState
+import com.sazconf.campusfix.feature.auth.SessionViewModel
+
+private const val KEY_REGISTERED_EMAIL = "registered_email"
+
+@Composable
+fun CampusFixNavHost(
+    navController: NavHostController,
+    appContainer: AppContainer,
+    modifier: Modifier = Modifier
+) {
+    val authRepository = appContainer.authRepository
+    val sessionViewModel: SessionViewModel = viewModel(
+        factory = SessionViewModel.factory(authRepository)
+    )
+    val sessionState by sessionViewModel.sessionState.collectAsState()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+
+    LaunchedEffect(sessionState, currentRoute) {
+        when (val state = sessionState) {
+            SessionUiState.Loading -> Unit
+            SessionUiState.Unauthenticated -> {
+                val isAuthRoute = currentRoute == Screen.Login.route ||
+                    currentRoute == Screen.Register.route
+                if (!isAuthRoute) {
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+            is SessionUiState.Authenticated -> {
+                val role = state.session.user.role
+                if (!Screen.isRouteAllowedForRole(currentRoute, role)) {
+                    val targetRoute = Screen.dashboardForRole(role).route
+                    navController.navigate(targetRoute) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+        }
+    }
+
+    NavHost(
+        navController = navController,
+        startDestination = Screen.Splash.route,
+        modifier = modifier
+    ) {
+        composable(Screen.Splash.route) {
+            AuthLoadingScreen()
+        }
+
+        composable(Screen.Login.route) { backStackEntry ->
+            val loginViewModel: LoginViewModel = viewModel(
+                factory = LoginViewModel.factory(authRepository)
+            )
+            val registeredEmail = backStackEntry.savedStateHandle.get<String>(KEY_REGISTERED_EMAIL)
+            LaunchedEffect(registeredEmail) {
+                if (registeredEmail != null) {
+                    loginViewModel.applyRegistrationNotice(
+                        email = registeredEmail,
+                        message = "Registration successful! Please sign in with your new account."
+                    )
+                    backStackEntry.savedStateHandle.remove<String>(KEY_REGISTERED_EMAIL)
+                }
+            }
+
+            LoginScreen(
+                viewModel = loginViewModel,
+                onNavigateToRegister = {
+                    navController.navigate(Screen.Register.route) {
+                        launchSingleTop = true
+                    }
+                }
+            )
+        }
+
+        composable(Screen.Register.route) {
+            val registerViewModel: RegisterViewModel = viewModel(
+                factory = RegisterViewModel.factory(authRepository)
+            )
+            RegisterScreen(
+                viewModel = registerViewModel,
+                onRegistrationSuccess = { registeredEmail ->
+                    navController.previousBackStackEntry
+                        ?.savedStateHandle
+                        ?.set(KEY_REGISTERED_EMAIL, registeredEmail.orEmpty())
+                    val popped = navController.popBackStack()
+                    if (!popped) {
+                        navController.navigate(Screen.Login.route) {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                },
+                onNavigateToLogin = {
+                    val popped = navController.popBackStack()
+                    if (!popped) {
+                        navController.navigate(Screen.Login.route) {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                }
+            )
+        }
+
+        composable(Screen.ReporterDashboard.route) {
+            val authenticated = sessionState as? SessionUiState.Authenticated
+            if (authenticated != null && authenticated.session.user.role == UserRole.REPORTER) {
+                RoleDashboardPlaceholder(
+                    title = "Reporter Dashboard",
+                    user = authenticated.session.user,
+                    isLoggingOut = authenticated.isLoggingOut,
+                    onLogout = sessionViewModel::logout
+                )
+            } else {
+                AuthLoadingScreen()
+            }
+        }
+
+        composable(Screen.AdminDashboard.route) {
+            val authenticated = sessionState as? SessionUiState.Authenticated
+            if (authenticated != null && authenticated.session.user.role == UserRole.ADMIN) {
+                RoleDashboardPlaceholder(
+                    title = "Admin Dashboard",
+                    user = authenticated.session.user,
+                    isLoggingOut = authenticated.isLoggingOut,
+                    onLogout = sessionViewModel::logout
+                )
+            } else {
+                AuthLoadingScreen()
+            }
+        }
+
+        composable(Screen.TechnicianDashboard.route) {
+            val authenticated = sessionState as? SessionUiState.Authenticated
+            if (authenticated != null && authenticated.session.user.role == UserRole.TECHNICIAN) {
+                RoleDashboardPlaceholder(
+                    title = "Technician Dashboard",
+                    user = authenticated.session.user,
+                    isLoggingOut = authenticated.isLoggingOut,
+                    onLogout = sessionViewModel::logout
+                )
+            } else {
+                AuthLoadingScreen()
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuthLoadingScreen() {
+    Surface(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = Icons.Default.Build,
+                contentDescription = "CampusFix",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(56.dp)
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "CampusFix",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            CircularProgressIndicator()
+        }
+    }
+}
+
+@Composable
+private fun RoleDashboardPlaceholder(
+    title: String,
+    user: User,
+    isLoggingOut: Boolean,
+    onLogout: () -> Unit
+) {
+    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "${user.name} (${user.email})",
+                style = MaterialTheme.typography.bodyLarge
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            Button(
+                onClick = onLogout,
+                enabled = !isLoggingOut,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (isLoggingOut) "Signing out..." else "Sign Out")
+            }
+        }
+    }
+}
