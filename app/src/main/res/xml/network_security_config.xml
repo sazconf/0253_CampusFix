@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    CampusFix v1.0 runs against a local XAMPP Apache HTTP Server over LAN
+    (or Android Emulator host 10.0.2.2) per SRS Section 17.2.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
