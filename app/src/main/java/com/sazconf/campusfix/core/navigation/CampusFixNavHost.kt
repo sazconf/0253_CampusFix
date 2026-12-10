@@ -26,9 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.navArgument
 import com.sazconf.campusfix.core.di.AppContainer
 import com.sazconf.campusfix.domain.model.User
 import com.sazconf.campusfix.domain.model.UserRole
@@ -38,8 +40,20 @@ import com.sazconf.campusfix.feature.auth.RegisterScreen
 import com.sazconf.campusfix.feature.auth.RegisterViewModel
 import com.sazconf.campusfix.feature.auth.SessionUiState
 import com.sazconf.campusfix.feature.auth.SessionViewModel
+import com.sazconf.campusfix.feature.reporter.ComplaintDetailScreen
+import com.sazconf.campusfix.feature.reporter.ComplaintDetailViewModel
+import com.sazconf.campusfix.feature.reporter.DraftListViewModel
+import com.sazconf.campusfix.feature.reporter.MyComplaintsViewModel
+import com.sazconf.campusfix.feature.reporter.NotificationsViewModel
+import com.sazconf.campusfix.feature.reporter.ReporterDashboardScreen
+import com.sazconf.campusfix.feature.reporter.ReporterDashboardViewModel
+import com.sazconf.campusfix.feature.reporter.ReporterTab
+import com.sazconf.campusfix.feature.reporter.SubmitComplaintScreen
+import com.sazconf.campusfix.feature.reporter.SubmitComplaintViewModel
 
 private const val KEY_REGISTERED_EMAIL = "registered_email"
+private const val KEY_REPORTER_TARGET_TAB = "reporter_target_tab"
+private const val KEY_REPORTER_REFRESH_SIGNAL = "reporter_refresh_signal"
 
 @Composable
 fun CampusFixNavHost(
@@ -145,14 +159,151 @@ fun CampusFixNavHost(
             )
         }
 
-        composable(Screen.ReporterDashboard.route) {
+        composable(Screen.ReporterDashboard.route) { backStackEntry ->
             val authenticated = sessionState as? SessionUiState.Authenticated
             if (authenticated != null && authenticated.session.user.role == UserRole.REPORTER) {
-                RoleDashboardPlaceholder(
-                    title = "Reporter Dashboard",
+                val dashboardViewModel: ReporterDashboardViewModel = viewModel(
+                    factory = ReporterDashboardViewModel.factory(
+                        complaintRepository = appContainer.complaintRepository,
+                        draftRepository = appContainer.draftRepository,
+                        categoryRepository = appContainer.categoryRepository,
+                        notificationRepository = appContainer.notificationRepository
+                    )
+                )
+                val myComplaintsViewModel: MyComplaintsViewModel = viewModel(
+                    factory = MyComplaintsViewModel.factory(
+                        complaintRepository = appContainer.complaintRepository,
+                        categoryRepository = appContainer.categoryRepository
+                    )
+                )
+                val draftListViewModel: DraftListViewModel = viewModel(
+                    factory = DraftListViewModel.factory(
+                        draftRepository = appContainer.draftRepository,
+                        categoryRepository = appContainer.categoryRepository
+                    )
+                )
+                val notificationsViewModel: NotificationsViewModel = viewModel(
+                    factory = NotificationsViewModel.factory(
+                        notificationRepository = appContainer.notificationRepository
+                    )
+                )
+
+                val requestedTabName by backStackEntry.savedStateHandle
+                    .getStateFlow<String?>(KEY_REPORTER_TARGET_TAB, null)
+                    .collectAsState()
+                val refreshSignal by backStackEntry.savedStateHandle
+                    .getStateFlow(KEY_REPORTER_REFRESH_SIGNAL, 0)
+                    .collectAsState()
+                val requestedTab = requestedTabName?.let { name ->
+                    ReporterTab.entries.firstOrNull { it.name == name }
+                }
+
+                ReporterDashboardScreen(
                     user = authenticated.session.user,
                     isLoggingOut = authenticated.isLoggingOut,
-                    onLogout = sessionViewModel::logout
+                    dashboardViewModel = dashboardViewModel,
+                    myComplaintsViewModel = myComplaintsViewModel,
+                    draftListViewModel = draftListViewModel,
+                    notificationsViewModel = notificationsViewModel,
+                    requestedTab = requestedTab,
+                    refreshSignal = refreshSignal,
+                    onRequestedTabConsumed = {
+                        backStackEntry.savedStateHandle[KEY_REPORTER_TARGET_TAB] = null
+                    },
+                    onNavigateToSubmitComplaint = {
+                        navController.navigate(Screen.ReporterSubmitComplaint.createRoute()) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onNavigateToEditDraft = { draftId ->
+                        navController.navigate(Screen.ReporterSubmitComplaint.createRoute(draftId)) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onNavigateToComplaintDetail = { complaintId ->
+                        navController.navigate(Screen.ReporterComplaintDetail.createRoute(complaintId)) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onLogoutClick = sessionViewModel::logout
+                )
+            } else {
+                AuthLoadingScreen()
+            }
+        }
+
+        composable(
+            route = Screen.ReporterSubmitComplaint.route,
+            arguments = listOf(
+                navArgument(Screen.ReporterSubmitComplaint.ARG_DRAFT_ID) {
+                    type = NavType.LongType
+                    defaultValue = -1L
+                }
+            )
+        ) { backStackEntry ->
+            val authenticated = sessionState as? SessionUiState.Authenticated
+            if (authenticated != null && authenticated.session.user.role == UserRole.REPORTER) {
+                val rawDraftId = backStackEntry.arguments?.getLong(Screen.ReporterSubmitComplaint.ARG_DRAFT_ID) ?: -1L
+                val draftId = rawDraftId.takeIf { it > 0L }
+                val submitViewModel: SubmitComplaintViewModel = viewModel(
+                    factory = SubmitComplaintViewModel.factory(
+                        categoryRepository = appContainer.categoryRepository,
+                        complaintRepository = appContainer.complaintRepository,
+                        draftRepository = appContainer.draftRepository,
+                        localPhotoStorage = appContainer.localPhotoStorage
+                    )
+                )
+
+                SubmitComplaintScreen(
+                    userId = authenticated.session.user.id,
+                    draftId = draftId,
+                    viewModel = submitViewModel,
+                    onDraftSaved = {
+                        val previousHandle = navController.previousBackStackEntry?.savedStateHandle
+                        previousHandle?.set(KEY_REPORTER_TARGET_TAB, ReporterTab.DRAFTS.name)
+                        val prevSignal = previousHandle?.get<Int>(KEY_REPORTER_REFRESH_SIGNAL) ?: 0
+                        previousHandle?.set(KEY_REPORTER_REFRESH_SIGNAL, prevSignal + 1)
+                        navController.popBackStack()
+                    },
+                    onComplaintSubmitted = {
+                        val previousHandle = navController.previousBackStackEntry?.savedStateHandle
+                        previousHandle?.set(KEY_REPORTER_TARGET_TAB, ReporterTab.COMPLAINTS.name)
+                        val prevSignal = previousHandle?.get<Int>(KEY_REPORTER_REFRESH_SIGNAL) ?: 0
+                        previousHandle?.set(KEY_REPORTER_REFRESH_SIGNAL, prevSignal + 1)
+                        navController.popBackStack()
+                    },
+                    onCancel = {
+                        navController.popBackStack()
+                    }
+                )
+            } else {
+                AuthLoadingScreen()
+            }
+        }
+
+        composable(
+            route = Screen.ReporterComplaintDetail.route,
+            arguments = listOf(
+                navArgument(Screen.ReporterComplaintDetail.ARG_COMPLAINT_ID) {
+                    type = NavType.IntType
+                }
+            )
+        ) { backStackEntry ->
+            val authenticated = sessionState as? SessionUiState.Authenticated
+            if (authenticated != null && authenticated.session.user.role == UserRole.REPORTER) {
+                val complaintId = backStackEntry.arguments?.getInt(Screen.ReporterComplaintDetail.ARG_COMPLAINT_ID) ?: 0
+                val detailViewModel: ComplaintDetailViewModel = viewModel(
+                    factory = ComplaintDetailViewModel.factory(
+                        complaintRepository = appContainer.complaintRepository
+                    )
+                )
+
+                ComplaintDetailScreen(
+                    complaintId = complaintId,
+                    viewModel = detailViewModel,
+                    onBackClick = {
+                        navController.popBackStack()
+                    }
                 )
             } else {
                 AuthLoadingScreen()

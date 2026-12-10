@@ -7,6 +7,18 @@ sealed class Screen(val route: String) {
     data object Login : Screen("login")
     data object Register : Screen("register")
     data object ReporterDashboard : Screen("reporter_dashboard")
+    data object ReporterSubmitComplaint : Screen("reporter_submit_complaint?draftId={draftId}") {
+        const val ARG_DRAFT_ID = "draftId"
+        fun createRoute(draftId: Long? = null): String =
+            if (draftId != null) "reporter_submit_complaint?draftId=$draftId"
+            else "reporter_submit_complaint"
+    }
+
+    data object ReporterComplaintDetail : Screen("reporter_complaint_detail/{complaintId}") {
+        const val ARG_COMPLAINT_ID = "complaintId"
+        fun createRoute(complaintId: Int): String = "reporter_complaint_detail/$complaintId"
+    }
+
     data object AdminDashboard : Screen("admin_dashboard")
     data object TechnicianDashboard : Screen("technician_dashboard")
 
@@ -20,7 +32,9 @@ sealed class Screen(val route: String) {
         fun isRouteAllowedForRole(route: String?, role: UserRole): Boolean {
             if (route.isNullOrBlank()) return false
             return when (role) {
-                UserRole.REPORTER -> route == ReporterDashboard.route
+                UserRole.REPORTER -> route == ReporterDashboard.route ||
+                    route.startsWith("reporter_submit_complaint") ||
+                    route.startsWith("reporter_complaint_detail")
                 UserRole.ADMIN -> route == AdminDashboard.route
                 UserRole.TECHNICIAN -> route == TechnicianDashboard.route
             }
