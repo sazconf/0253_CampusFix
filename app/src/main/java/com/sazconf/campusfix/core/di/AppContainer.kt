@@ -4,10 +4,25 @@ import android.content.Context
 import com.sazconf.campusfix.core.network.AuthInterceptor
 import com.sazconf.campusfix.core.network.NetworkClient
 import com.sazconf.campusfix.core.network.TokenAuthenticator
+import com.sazconf.campusfix.data.local.AppPrivatePhotoStorage
+import com.sazconf.campusfix.data.local.CampusFixSqliteHelper
+import com.sazconf.campusfix.data.local.CategoryLocalDataSource
+import com.sazconf.campusfix.data.local.DraftLocalDataSource
+import com.sazconf.campusfix.data.local.LocalPhotoStorage
 import com.sazconf.campusfix.data.local.PreferencesManager
+import com.sazconf.campusfix.data.local.SqliteCategoryLocalDataSource
+import com.sazconf.campusfix.data.local.SqliteDraftLocalDataSource
 import com.sazconf.campusfix.data.remote.ApiService
 import com.sazconf.campusfix.data.repository.AuthRepositoryImpl
+import com.sazconf.campusfix.data.repository.CategoryRepositoryImpl
+import com.sazconf.campusfix.data.repository.ComplaintRepositoryImpl
+import com.sazconf.campusfix.data.repository.DraftRepositoryImpl
+import com.sazconf.campusfix.data.repository.NotificationRepositoryImpl
 import com.sazconf.campusfix.domain.repository.AuthRepository
+import com.sazconf.campusfix.domain.repository.CategoryRepository
+import com.sazconf.campusfix.domain.repository.ComplaintRepository
+import com.sazconf.campusfix.domain.repository.DraftRepository
+import com.sazconf.campusfix.domain.repository.NotificationRepository
 
 class AppContainer(context: Context) {
 
@@ -15,6 +30,22 @@ class AppContainer(context: Context) {
 
     val preferencesManager: PreferencesManager by lazy {
         PreferencesManager(appContext)
+    }
+
+    private val sqliteHelper: CampusFixSqliteHelper by lazy {
+        CampusFixSqliteHelper(appContext)
+    }
+
+    private val categoryLocalDataSource: CategoryLocalDataSource by lazy {
+        SqliteCategoryLocalDataSource(sqliteHelper)
+    }
+
+    private val draftLocalDataSource: DraftLocalDataSource by lazy {
+        SqliteDraftLocalDataSource(sqliteHelper)
+    }
+
+    val localPhotoStorage: LocalPhotoStorage by lazy {
+        AppPrivatePhotoStorage(appContext)
     }
 
     private val unauthenticatedOkHttpClient by lazy {
@@ -50,5 +81,32 @@ class AppContainer(context: Context) {
             apiService = apiService,
             preferencesManager = preferencesManager
         )
+    }
+
+    val categoryRepository: CategoryRepository by lazy {
+        CategoryRepositoryImpl(
+            apiService = apiService,
+            localDataSource = categoryLocalDataSource
+        )
+    }
+
+    val complaintRepository: ComplaintRepository by lazy {
+        ComplaintRepositoryImpl(
+            apiService = apiService,
+            localPhotoStorage = localPhotoStorage
+        )
+    }
+
+    val draftRepository: DraftRepository by lazy {
+        DraftRepositoryImpl(
+            draftLocalDataSource = draftLocalDataSource,
+            categoryLocalDataSource = categoryLocalDataSource,
+            complaintRepository = complaintRepository,
+            localPhotoStorage = localPhotoStorage
+        )
+    }
+
+    val notificationRepository: NotificationRepository by lazy {
+        NotificationRepositoryImpl(apiService = apiService)
     }
 }
