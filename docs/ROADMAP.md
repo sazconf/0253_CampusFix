@@ -4,15 +4,17 @@ This document tracks the development milestones for the CampusFix Android Applic
 
 ## Milestone Overview
 
-- [ ] **Milestone 1: Project Setup, Specifications, Database Schema, Theme & Authentication Foundation**
+- [x] **Milestone 1: Project Setup, Specifications, Database Schema, Theme & Authentication Foundation**
   - Repository initialization, Gradle wrapper, and Version Catalog setup.
   - SRS specifications, architecture diagrams, ERD, wireframes, and sequence diagrams.
   - Backend database SQL migrations and seed scripts.
   - Material 3 theme, core navigation baseline, and Keystore-encrypted JWT authentication with RBAC routing.
 
-- [ ] **Milestone 2: Reporter Feature — Facility Complaint Management**
-  - Complaint domain models, direct SQLite local cache & per-user draft storage, and app-private photo handling.
-  - Reporter 5-tab shell: Dashboard, My Complaints, Submit Complaint, My Drafts, Notifications, and Account.
+- [x] **Milestone 2: Reporter Feature — Facility Complaint Management**
+  - Complaint, category, draft, dashboard, and notification domain models and repository contracts.
+  - Direct Android SQLite (`SQLiteOpenHelper`) persistence for cached categories and per-user isolated drafts, plus app-private JPEG/PNG/WebP photo validation & storage.
+  - Full 5-tab Reporter shell: Dashboard, My Complaints (combined AND filtering), Submit/Edit Complaint, My Drafts (failure-safe submission), Notifications, Complaint Details, and Account/Logout.
+  - Unit tests covering photo validation, complaint validation, draft/category repositories, and Reporter ViewModels.
 
 - [ ] **Milestone 3: Admin Feature — Maintenance Workflow & User Management**
   - Admin 5-tab shell, full Complaint CRUD, Technician assignment/reassignment, completion report review, and scoped user management.
