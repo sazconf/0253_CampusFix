@@ -17,11 +17,15 @@ import com.sazconf.campusfix.domain.model.ReporterComplaintCounts
 import com.sazconf.campusfix.domain.model.ReporterDashboardSummary
 import com.sazconf.campusfix.domain.model.ReviewStatus
 import com.sazconf.campusfix.domain.model.ReworkRequestResult
+import com.sazconf.campusfix.domain.model.SoftDeleteUserResult
 import com.sazconf.campusfix.domain.model.TechnicianAssignmentResult
+import com.sazconf.campusfix.domain.model.User
+import com.sazconf.campusfix.domain.model.UserRole
 import com.sazconf.campusfix.domain.repository.CategoryLoadResult
 import com.sazconf.campusfix.domain.repository.CategoryRepository
 import com.sazconf.campusfix.domain.repository.ComplaintRepository
 import com.sazconf.campusfix.domain.repository.NotificationRepository
+import com.sazconf.campusfix.domain.repository.UserRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -31,6 +35,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -143,6 +148,132 @@ class AdminViewModelsTest {
         assertEquals(1, complaintRepo.updateCalls)
     }
 
+    @Test
+    fun adminComplaintDetailViewModel_enforcesWorkflowRulesAndTerminalImmutability() = runTest {
+        val complaintRepo = FakeAdminComplaintRepository()
+        val userRepo = FakeAdminUserRepository()
+        val viewModel = AdminComplaintDetailViewModel(complaintRepo, userRepo)
+
+        viewModel.loadComplaint(complaintId = 10)
+        advanceUntilIdle()
+
+        // Only active technicians appear in assignment list (inactive technician excluded)
+        assertEquals(1, viewModel.uiState.value.activeTechnicians.size)
+        assertEquals(3, viewModel.uiState.value.activeTechnicians.first().id)
+
+        // Assign technician succeeds on UNDER_REVIEW
+        viewModel.assignTechnician(technicianId = 3)
+        advanceUntilIdle()
+        assertEquals(1, complaintRepo.assignCalls)
+        assertEquals(ComplaintStatus.ASSIGNED_IN_PROGRESS, viewModel.uiState.value.complaint?.status)
+
+        // Cannot mark Completed before a pending completion report exists
+        viewModel.approveAndMarkCompleted("Good job")
+        advanceUntilIdle()
+        assertEquals(AdminComplaintDetailViewModel.COMPLETED_REQUIRES_REPORT_MESSAGE, viewModel.uiState.value.errorMessage)
+        assertEquals(0, complaintRepo.statusUpdateCalls)
+
+        // Once a pending completion report exists, rework requires non-empty remark
+        complaintRepo.pendingReport = true
+        viewModel.loadComplaint(complaintId = 10)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.canMarkCompleted)
+
+        viewModel.requestRework("")
+        assertNotNull(viewModel.uiState.value.errorMessage)
+        assertEquals(0, complaintRepo.reworkCalls)
+
+        viewModel.requestRework("Light still flickers; please re-test.")
+        advanceUntilIdle()
+        assertEquals(1, complaintRepo.reworkCalls)
+
+        // Approve & mark Completed transitions to terminal status
+        complaintRepo.pendingReport = true
+        viewModel.loadComplaint(complaintId = 10)
+        advanceUntilIdle()
+        viewModel.approveAndMarkCompleted("Verified fixed")
+        advanceUntilIdle()
+        assertEquals(ComplaintStatus.COMPLETED, viewModel.uiState.value.complaint?.status)
+        assertFalse(viewModel.uiState.value.canModifyWorkflow)
+
+        // Terminal status blocks further assignment, closure, or rework
+        val assignBefore = complaintRepo.assignCalls
+        viewModel.assignTechnician(technicianId = 3)
+        assertEquals(assignBefore, complaintRepo.assignCalls)
+        assertEquals(AdminComplaintDetailViewModel.TERMINAL_IMMUTABLE_MESSAGE, viewModel.uiState.value.errorMessage)
+
+        val statusBefore = complaintRepo.statusUpdateCalls
+        viewModel.closeComplaint("Trying to close completed")
+        assertEquals(statusBefore, complaintRepo.statusUpdateCalls)
+        assertEquals(AdminComplaintDetailViewModel.TERMINAL_IMMUTABLE_MESSAGE, viewModel.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun adminComplaintDetailViewModel_requiresMandatoryClosureRemarkAndSupportsDelete() = runTest {
+        val complaintRepo = FakeAdminComplaintRepository()
+        val userRepo = FakeAdminUserRepository()
+        val viewModel = AdminComplaintDetailViewModel(complaintRepo, userRepo)
+
+        viewModel.loadComplaint(complaintId = 10)
+        advanceUntilIdle()
+
+        viewModel.closeComplaint(" ")
+        assertNotNull(viewModel.uiState.value.errorMessage)
+        assertEquals(0, complaintRepo.statusUpdateCalls)
+
+        viewModel.closeComplaint("Duplicate of complaint #4")
+        advanceUntilIdle()
+        assertEquals(1, complaintRepo.statusUpdateCalls)
+        assertEquals(ComplaintStatus.CLOSED, viewModel.uiState.value.complaint?.status)
+
+        viewModel.deleteComplaint()
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isDeleted)
+    }
+
+    @Test
+    fun adminUsersViewModel_managesReporterAndTechnicianAccountsWithoutAdminEscalation() = runTest {
+        val userRepo = FakeAdminUserRepository()
+        val viewModel = AdminUsersViewModel(userRepo)
+
+        viewModel.loadUsers()
+        advanceUntilIdle()
+        assertEquals(3, viewModel.uiState.value.users.size)
+
+        // Attempting to create an ADMIN is blocked by validation
+        viewModel.createUser("Rogue Admin", "rogue@umy.ac.id", "password123", UserRole.ADMIN)
+        advanceUntilIdle()
+        assertNotNull(viewModel.uiState.value.formErrorMessage)
+        assertEquals(0, userRepo.createCalls)
+
+        // Creating a TECHNICIAN succeeds
+        viewModel.createUser("Siti Tech", "siti@umy.ac.id", "password123", UserRole.TECHNICIAN)
+        advanceUntilIdle()
+        assertEquals(1, userRepo.createCalls)
+        assertNull(viewModel.uiState.value.formErrorMessage)
+        assertEquals(1, viewModel.uiState.value.lastSavedNonce)
+
+        // Role switch REPORTER -> TECHNICIAN succeeds, while promotion to ADMIN is blocked
+        viewModel.updateUser(2, "Ahmad Reporter", "ahmad@umy.ac.id", UserRole.ADMIN)
+        assertNotNull(viewModel.uiState.value.formErrorMessage)
+
+        viewModel.updateUser(2, "Ahmad Technician", "ahmad@umy.ac.id", UserRole.TECHNICIAN)
+        advanceUntilIdle()
+        assertEquals(1, userRepo.updateCalls)
+
+        // Disable active user revokes tokens and flips isActive to false
+        val target = viewModel.uiState.value.users.first { it.id == 3 }
+        viewModel.toggleUserActiveStatus(target)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.users.first { it.id == 3 }.isActive)
+
+        // Soft delete removes user from active list
+        val toDelete = viewModel.uiState.value.users.first { it.id == 3 }
+        viewModel.softDeleteUser(toDelete)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.users.none { it.id == 3 })
+    }
+
     private class FakeCategoryRepository(
         private val categories: List<ComplaintCategory>
     ) : CategoryRepository {
@@ -177,6 +308,10 @@ class AdminViewModelsTest {
         var lastCategoryId: Int? = null
         var createCalls = 0
         var updateCalls = 0
+        var assignCalls = 0
+        var statusUpdateCalls = 0
+        var reworkCalls = 0
+        var pendingReport = false
 
         private var activeComplaint = Complaint(
             id = 10,
@@ -287,52 +422,61 @@ class AdminViewModelsTest {
         override suspend fun assignTechnician(
             complaintId: Int,
             technicianId: Int
-        ): Resource<TechnicianAssignmentResult> =
-            Resource.Success(
-                TechnicianAssignmentResult(
-                    activeComplaint.copy(
-                        status = ComplaintStatus.ASSIGNED_IN_PROGRESS,
-                        assignment = Assignment(
-                            id = 1,
-                            technicianId = technicianId,
-                            technicianName = "Budi Technician",
-                            technicianEmail = "budi@umy.ac.id",
-                            assignedByAdminId = 1,
-                            assignedAt = "2026-12-27 10:00:00"
-                        )
-                    ),
-                    false
+        ): Resource<TechnicianAssignmentResult> {
+            assignCalls++
+            val reassigned = activeComplaint.assignment != null
+            activeComplaint = activeComplaint.copy(
+                status = ComplaintStatus.ASSIGNED_IN_PROGRESS,
+                assignment = Assignment(
+                    id = 1,
+                    technicianId = technicianId,
+                    technicianName = "Budi Technician",
+                    technicianEmail = "budi@umy.ac.id",
+                    assignedByAdminId = 1,
+                    assignedAt = "2026-12-27 10:00:00"
                 )
             )
+            return Resource.Success(TechnicianAssignmentResult(activeComplaint, reassigned))
+        }
 
         override suspend fun updateComplaintStatus(
             complaintId: Int,
             status: ComplaintStatus,
             remark: String?
-        ): Resource<Complaint> = Resource.Success(activeComplaint.copy(status = status))
+        ): Resource<Complaint> {
+            statusUpdateCalls++
+            activeComplaint = activeComplaint.copy(
+                status = status,
+                adminClosureRemark = if (status == ComplaintStatus.CLOSED) remark else activeComplaint.adminClosureRemark
+            )
+            if (status == ComplaintStatus.COMPLETED) {
+                pendingReport = false
+            }
+            return Resource.Success(activeComplaint)
+        }
 
         override suspend fun requestRework(
             complaintId: Int,
             remark: String
-        ): Resource<ReworkRequestResult> = Resource.Success(
-            ReworkRequestResult(
-                CompletionReport(
-                    id = 50,
-                    complaintId = complaintId,
-                    technicianId = 3,
-                    technicianName = "Budi Technician",
-                    photoUrl = "/api/v1/completion-reports/50/photo",
-                    remark = "Replaced light",
-                    submittedAt = "2026-12-27 11:00:00",
-                    reviewStatus = ReviewStatus.REWORK_REQUESTED,
-                    reviewRemark = remark,
-                    reviewedByAdminId = 1,
-                    reviewedByAdminName = "Campus Admin",
-                    reviewedAt = "2026-12-27 11:30:00"
-                ),
-                ComplaintStatus.ASSIGNED_IN_PROGRESS
+        ): Resource<ReworkRequestResult> {
+            reworkCalls++
+            pendingReport = false
+            val report = CompletionReport(
+                id = 50,
+                complaintId = complaintId,
+                technicianId = 3,
+                technicianName = "Budi Technician",
+                photoUrl = "/api/v1/completion-reports/50/photo",
+                remark = "Replaced light",
+                submittedAt = "2026-12-27 11:00:00",
+                reviewStatus = ReviewStatus.REWORK_REQUESTED,
+                reviewRemark = remark,
+                reviewedByAdminId = 1,
+                reviewedByAdminName = "Campus Admin",
+                reviewedAt = "2026-12-27 11:30:00"
             )
-        )
+            return Resource.Success(ReworkRequestResult(report, ComplaintStatus.ASSIGNED_IN_PROGRESS))
+        }
 
         override suspend fun getComplaintDetail(complaintId: Int): Resource<Complaint> =
             Resource.Success(activeComplaint)
@@ -340,13 +484,108 @@ class AdminViewModelsTest {
         override suspend fun getComplaintHistory(complaintId: Int): Resource<List<ComplaintStatusHistory>> =
             Resource.Success(emptyList())
 
-        override suspend fun getCompletionReports(complaintId: Int): Resource<List<CompletionReport>> =
-            Resource.Success(emptyList())
+        override suspend fun getCompletionReports(complaintId: Int): Resource<List<CompletionReport>> {
+            val list = if (pendingReport) {
+                listOf(
+                    CompletionReport(
+                        id = 50,
+                        complaintId = complaintId,
+                        technicianId = 3,
+                        technicianName = "Budi Technician",
+                        photoUrl = "/api/v1/completion-reports/50/photo",
+                        remark = "Replaced lamp ballast",
+                        submittedAt = "2026-12-27 11:00:00",
+                        reviewStatus = ReviewStatus.PENDING,
+                        reviewRemark = null,
+                        reviewedByAdminId = null,
+                        reviewedByAdminName = null,
+                        reviewedAt = null
+                    )
+                )
+            } else {
+                emptyList()
+            }
+            return Resource.Success(list)
+        }
 
         override suspend fun fetchComplaintPhotoBytes(complaintId: Int): Resource<ByteArray> =
             Resource.Error("No photo")
 
         override suspend fun fetchCompletionReportPhotoBytes(reportId: Int): Resource<ByteArray> =
-            Resource.Error("No photo")
+            Resource.Success(byteArrayOf(0xFF.toByte(), 0xD8.toByte()))
+    }
+
+    private class FakeAdminUserRepository : UserRepository {
+        var createCalls = 0
+        var updateCalls = 0
+
+        private val users = mutableListOf(
+            User(2, "Ahmad Reporter", "ahmad@umy.ac.id", UserRole.REPORTER, isActive = true),
+            User(3, "Budi Technician", "budi@umy.ac.id", UserRole.TECHNICIAN, isActive = true),
+            User(4, "Inactive Tech", "inactive@umy.ac.id", UserRole.TECHNICIAN, isActive = false)
+        )
+
+        override suspend fun getUsers(
+            search: String?,
+            role: UserRole?,
+            page: Int,
+            perPage: Int
+        ): Resource<List<User>> {
+            val filtered = users.filter { user ->
+                val matchesRole = role == null || user.role == role
+                val matchesSearch = search.isNullOrBlank() ||
+                    user.name.contains(search, ignoreCase = true) ||
+                    user.email.contains(search, ignoreCase = true)
+                matchesRole && matchesSearch
+            }
+            return Resource.Success(filtered)
+        }
+
+        override suspend fun getUser(userId: Int): Resource<User> =
+            users.firstOrNull { it.id == userId }?.let { Resource.Success(it) }
+                ?: Resource.Error("Not found")
+
+        override suspend fun createUser(
+            name: String,
+            email: String,
+            password: String,
+            role: UserRole
+        ): Resource<User> {
+            createCalls++
+            val created = User(users.maxOf { it.id } + 1, name, email, role, isActive = true)
+            users.add(created)
+            return Resource.Success(created)
+        }
+
+        override suspend fun updateUser(
+            userId: Int,
+            name: String?,
+            email: String?,
+            role: UserRole?
+        ): Resource<User> {
+            updateCalls++
+            val idx = users.indexOfFirst { it.id == userId }
+            if (idx == -1) return Resource.Error("Not found")
+            val updated = users[idx].copy(
+                name = name ?: users[idx].name,
+                email = email ?: users[idx].email,
+                role = role ?: users[idx].role
+            )
+            users[idx] = updated
+            return Resource.Success(updated)
+        }
+
+        override suspend fun updateUserStatus(userId: Int, isActive: Boolean): Resource<User> {
+            val idx = users.indexOfFirst { it.id == userId }
+            if (idx == -1) return Resource.Error("Not found")
+            val updated = users[idx].copy(isActive = isActive)
+            users[idx] = updated
+            return Resource.Success(updated)
+        }
+
+        override suspend fun softDeleteUser(userId: Int): Resource<SoftDeleteUserResult> {
+            users.removeIf { it.id == userId }
+            return Resource.Success(SoftDeleteUserResult(userId, "2026-12-27 12:00:00"))
+        }
     }
 }
