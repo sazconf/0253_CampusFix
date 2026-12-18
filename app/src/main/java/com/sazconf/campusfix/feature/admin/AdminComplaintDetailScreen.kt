@@ -1,5 +1,6 @@
 package com.sazconf.campusfix.feature.admin
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,10 +9,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -22,6 +25,8 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,20 +36,26 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sazconf.campusfix.domain.model.ComplaintStatusHistory
 import com.sazconf.campusfix.domain.model.CompletionReport
+import com.sazconf.campusfix.domain.model.User
 import com.sazconf.campusfix.feature.reporter.ComplaintStatusBadge
 import com.sazconf.campusfix.feature.reporter.PhotoPreviewFromBytes
 import com.sazconf.campusfix.feature.reporter.ReporterErrorBanner
@@ -63,6 +74,7 @@ fun AdminComplaintDetailScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var showAssignDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(complaintId) {
         viewModel.loadComplaint(complaintId)
@@ -75,6 +87,20 @@ fun AdminComplaintDetailScreen(
     }
 
     val complaint = uiState.complaint
+
+    if (showAssignDialog && complaint != null) {
+        AssignTechnicianDialog(
+            technicians = uiState.activeTechnicians,
+            currentTechnicianId = complaint.assignment?.technicianId,
+            isLoadingTechnicians = uiState.isLoadingTechnicians,
+            onRefreshTechnicians = viewModel::refreshActiveTechnicians,
+            onDismiss = { showAssignDialog = false },
+            onConfirm = { selectedTechId ->
+                showAssignDialog = false
+                viewModel.assignTechnician(selectedTechId)
+            }
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -293,7 +319,7 @@ fun AdminComplaintDetailScreen(
                     }
                 }
 
-                // 3. Technician Assignment Info
+                // 3. Technician Assignment / Reassignment Card (FR-021)
                 item {
                     Card(
                         shape = RoundedCornerShape(14.dp),
@@ -346,6 +372,25 @@ fun AdminComplaintDetailScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+
+                            if (uiState.canModifyWorkflow) {
+                                Button(
+                                    onClick = { showAssignDialog = true },
+                                    enabled = !uiState.isMutating,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Engineering,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (assignment != null) "REASSIGN TECHNICIAN" else "ASSIGN TECHNICIAN"
+                                    )
+                                }
                             }
                         }
                     }
@@ -538,4 +583,110 @@ private fun AdminStatusHistoryRow(entry: ComplaintStatusHistory) {
             )
         }
     }
+}
+
+@Composable
+private fun AssignTechnicianDialog(
+    technicians: List<User>,
+    currentTechnicianId: Int?,
+    isLoadingTechnicians: Boolean,
+    onRefreshTechnicians: () -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit
+) {
+    var selectedTechId by remember(currentTechnicianId, technicians) {
+        mutableStateOf(
+            currentTechnicianId?.takeIf { id -> technicians.any { it.id == id } }
+                ?: technicians.firstOrNull()?.id
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (currentTechnicianId != null) "Reassign Technician" else "Assign Technician"
+                )
+                IconButton(onClick = onRefreshTechnicians, enabled = !isLoadingTechnicians) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Refresh technicians"
+                    )
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Select an active Technician to handle this complaint.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (isLoadingTechnicians) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                if (technicians.isEmpty()) {
+                    Text(
+                        text = "No active Technician accounts are currently available. Create or activate a Technician under Users first.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(technicians, key = { it.id }) { tech ->
+                            val isCurrent = tech.id == currentTechnicianId
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { selectedTechId = tech.id }
+                                    .padding(vertical = 6.dp)
+                            ) {
+                                RadioButton(
+                                    selected = selectedTechId == tech.id,
+                                    onClick = { selectedTechId = tech.id }
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (isCurrent) "${tech.name} (Current)" else tech.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = tech.email,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { selectedTechId?.let(onConfirm) },
+                enabled = selectedTechId != null && !isLoadingTechnicians
+            ) {
+                Text(text = "CONFIRM ASSIGNMENT")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "CANCEL")
+            }
+        }
+    )
 }
