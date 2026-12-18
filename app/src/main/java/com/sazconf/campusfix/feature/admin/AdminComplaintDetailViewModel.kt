@@ -5,8 +5,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sazconf.campusfix.core.common.Resource
 import com.sazconf.campusfix.domain.model.Complaint
+import com.sazconf.campusfix.domain.model.ComplaintStatus
 import com.sazconf.campusfix.domain.model.ComplaintStatusHistory
 import com.sazconf.campusfix.domain.model.CompletionReport
+import com.sazconf.campusfix.domain.model.ReviewStatus
 import com.sazconf.campusfix.domain.model.User
 import com.sazconf.campusfix.domain.model.UserRole
 import com.sazconf.campusfix.domain.repository.ComplaintRepository
@@ -37,6 +39,15 @@ data class AdminComplaintDetailUiState(
 ) {
     val canModifyWorkflow: Boolean
         get() = complaint?.status?.isTerminal == false
+
+    val hasPendingCompletionReport: Boolean
+        get() = completionReports.any { it.reviewStatus == ReviewStatus.PENDING }
+
+    val canMarkCompleted: Boolean
+        get() = complaint?.status == ComplaintStatus.ASSIGNED_IN_PROGRESS && hasPendingCompletionReport
+
+    val canRequestRework: Boolean
+        get() = complaint?.status == ComplaintStatus.ASSIGNED_IN_PROGRESS && hasPendingCompletionReport
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -228,6 +239,136 @@ class AdminComplaintDetailViewModel(
         }
     }
 
+    fun approveAndMarkCompleted(remark: String? = null) {
+        val state = _uiState.value
+        val complaint = state.complaint ?: return
+        if (complaint.status.isTerminal) {
+            _uiState.update { it.copy(errorMessage = TERMINAL_IMMUTABLE_MESSAGE) }
+            return
+        }
+        if (complaint.status != ComplaintStatus.ASSIGNED_IN_PROGRESS || !state.hasPendingCompletionReport) {
+            _uiState.update { it.copy(errorMessage = COMPLETED_REQUIRES_REPORT_MESSAGE) }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isMutating = true, errorMessage = null, infoMessage = null) }
+            when (
+                val result = complaintRepository.updateComplaintStatus(
+                    complaintId = complaint.id,
+                    status = ComplaintStatus.COMPLETED,
+                    remark = remark
+                )
+            ) {
+                is Resource.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isMutating = false,
+                            complaint = result.data ?: it.complaint,
+                            infoMessage = "Completion report approved. Complaint marked as Completed."
+                        )
+                    }
+                    loadComplaint(complaint.id, preserveInfoMessage = true)
+                }
+                is Resource.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isMutating = false,
+                            errorMessage = result.message ?: "Failed to mark complaint as Completed."
+                        )
+                    }
+                }
+                is Resource.Loading -> Unit
+            }
+        }
+    }
+
+    fun requestRework(remark: String) {
+        val state = _uiState.value
+        val complaint = state.complaint ?: return
+        if (complaint.status.isTerminal) {
+            _uiState.update { it.copy(errorMessage = TERMINAL_IMMUTABLE_MESSAGE) }
+            return
+        }
+        if (complaint.status != ComplaintStatus.ASSIGNED_IN_PROGRESS || !state.hasPendingCompletionReport) {
+            _uiState.update { it.copy(errorMessage = REWORK_REQUIRES_REPORT_MESSAGE) }
+            return
+        }
+        val remarkError = AdminValidator.validateReworkRemark(remark)
+        if (remarkError != null) {
+            _uiState.update { it.copy(errorMessage = remarkError) }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isMutating = true, errorMessage = null, infoMessage = null) }
+            when (val result = complaintRepository.requestRework(complaint.id, remark.trim())) {
+                is Resource.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isMutating = false,
+                            infoMessage = "Rework requested. Technician has been notified and status remains Assigned - In Progress."
+                        )
+                    }
+                    loadComplaint(complaint.id, preserveInfoMessage = true)
+                }
+                is Resource.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isMutating = false,
+                            errorMessage = result.message ?: "Failed to request rework."
+                        )
+                    }
+                }
+                is Resource.Loading -> Unit
+            }
+        }
+    }
+
+    fun closeComplaint(remark: String) {
+        val complaint = _uiState.value.complaint ?: return
+        if (complaint.status.isTerminal) {
+            _uiState.update { it.copy(errorMessage = TERMINAL_IMMUTABLE_MESSAGE) }
+            return
+        }
+        val remarkError = AdminValidator.validateClosureRemark(remark)
+        if (remarkError != null) {
+            _uiState.update { it.copy(errorMessage = remarkError) }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isMutating = true, errorMessage = null, infoMessage = null) }
+            when (
+                val result = complaintRepository.updateComplaintStatus(
+                    complaintId = complaint.id,
+                    status = ComplaintStatus.CLOSED,
+                    remark = remark.trim()
+                )
+            ) {
+                is Resource.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isMutating = false,
+                            complaint = result.data ?: it.complaint,
+                            infoMessage = "Complaint has been closed."
+                        )
+                    }
+                    loadComplaint(complaint.id, preserveInfoMessage = true)
+                }
+                is Resource.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isMutating = false,
+                            errorMessage = result.message ?: "Failed to close complaint."
+                        )
+                    }
+                }
+                is Resource.Loading -> Unit
+            }
+        }
+    }
+
     fun deleteComplaint() {
         val complaint = _uiState.value.complaint ?: return
         viewModelScope.launch {
@@ -317,6 +458,10 @@ class AdminComplaintDetailViewModel(
     companion object {
         const val TERMINAL_IMMUTABLE_MESSAGE =
             "Completed and Closed complaints are terminal and cannot be modified or reassigned."
+        const val COMPLETED_REQUIRES_REPORT_MESSAGE =
+            "A pending technician completion report is required before marking this complaint as Completed."
+        const val REWORK_REQUIRES_REPORT_MESSAGE =
+            "A pending technician completion report is required before requesting rework."
 
         fun factory(
             complaintRepository: ComplaintRepository,
