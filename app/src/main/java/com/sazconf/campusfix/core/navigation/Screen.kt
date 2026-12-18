@@ -20,6 +20,18 @@ sealed class Screen(val route: String) {
     }
 
     data object AdminDashboard : Screen("admin_dashboard")
+    data object AdminComplaintForm : Screen("admin_complaint_form?complaintId={complaintId}") {
+        const val ARG_COMPLAINT_ID = "complaintId"
+        fun createRoute(complaintId: Int? = null): String =
+            if (complaintId != null) "admin_complaint_form?complaintId=$complaintId"
+            else "admin_complaint_form"
+    }
+
+    data object AdminComplaintDetail : Screen("admin_complaint_detail/{complaintId}") {
+        const val ARG_COMPLAINT_ID = "complaintId"
+        fun createRoute(complaintId: Int): String = "admin_complaint_detail/$complaintId"
+    }
+
     data object TechnicianDashboard : Screen("technician_dashboard")
 
     companion object {
@@ -35,7 +47,9 @@ sealed class Screen(val route: String) {
                 UserRole.REPORTER -> route == ReporterDashboard.route ||
                     route.startsWith("reporter_submit_complaint") ||
                     route.startsWith("reporter_complaint_detail")
-                UserRole.ADMIN -> route == AdminDashboard.route
+                UserRole.ADMIN -> route == AdminDashboard.route ||
+                    route.startsWith("admin_complaint_form") ||
+                    route.startsWith("admin_complaint_detail")
                 UserRole.TECHNICIAN -> route == TechnicianDashboard.route
             }
         }

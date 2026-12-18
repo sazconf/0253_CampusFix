@@ -34,6 +34,15 @@ import androidx.navigation.navArgument
 import com.sazconf.campusfix.core.di.AppContainer
 import com.sazconf.campusfix.domain.model.User
 import com.sazconf.campusfix.domain.model.UserRole
+import com.sazconf.campusfix.feature.admin.AdminComplaintDetailScreen
+import com.sazconf.campusfix.feature.admin.AdminComplaintDetailViewModel
+import com.sazconf.campusfix.feature.admin.AdminComplaintFormScreen
+import com.sazconf.campusfix.feature.admin.AdminComplaintFormViewModel
+import com.sazconf.campusfix.feature.admin.AdminComplaintsViewModel
+import com.sazconf.campusfix.feature.admin.AdminDashboardScreen
+import com.sazconf.campusfix.feature.admin.AdminDashboardViewModel
+import com.sazconf.campusfix.feature.admin.AdminTab
+import com.sazconf.campusfix.feature.admin.AdminUsersViewModel
 import com.sazconf.campusfix.feature.auth.LoginScreen
 import com.sazconf.campusfix.feature.auth.LoginViewModel
 import com.sazconf.campusfix.feature.auth.RegisterScreen
@@ -54,6 +63,9 @@ import com.sazconf.campusfix.feature.reporter.SubmitComplaintViewModel
 private const val KEY_REGISTERED_EMAIL = "registered_email"
 private const val KEY_REPORTER_TARGET_TAB = "reporter_target_tab"
 private const val KEY_REPORTER_REFRESH_SIGNAL = "reporter_refresh_signal"
+private const val KEY_ADMIN_TARGET_TAB = "admin_target_tab"
+private const val KEY_ADMIN_REFRESH_SIGNAL = "admin_refresh_signal"
+private const val KEY_ADMIN_DETAIL_REFRESH_SIGNAL = "admin_detail_refresh_signal"
 
 @Composable
 fun CampusFixNavHost(
@@ -310,14 +322,170 @@ fun CampusFixNavHost(
             }
         }
 
-        composable(Screen.AdminDashboard.route) {
+        composable(Screen.AdminDashboard.route) { backStackEntry ->
             val authenticated = sessionState as? SessionUiState.Authenticated
             if (authenticated != null && authenticated.session.user.role == UserRole.ADMIN) {
-                RoleDashboardPlaceholder(
-                    title = "Admin Dashboard",
+                val dashboardViewModel: AdminDashboardViewModel = viewModel(
+                    factory = AdminDashboardViewModel.factory(
+                        complaintRepository = appContainer.complaintRepository,
+                        categoryRepository = appContainer.categoryRepository,
+                        notificationRepository = appContainer.notificationRepository
+                    )
+                )
+                val complaintsViewModel: AdminComplaintsViewModel = viewModel(
+                    factory = AdminComplaintsViewModel.factory(
+                        complaintRepository = appContainer.complaintRepository,
+                        categoryRepository = appContainer.categoryRepository
+                    )
+                )
+                val usersViewModel: AdminUsersViewModel = viewModel(
+                    factory = AdminUsersViewModel.factory(
+                        userRepository = appContainer.userRepository
+                    )
+                )
+                val notificationsViewModel: NotificationsViewModel = viewModel(
+                    factory = NotificationsViewModel.factory(
+                        notificationRepository = appContainer.notificationRepository
+                    )
+                )
+
+                val requestedTabName by backStackEntry.savedStateHandle
+                    .getStateFlow<String?>(KEY_ADMIN_TARGET_TAB, null)
+                    .collectAsState()
+                val refreshSignal by backStackEntry.savedStateHandle
+                    .getStateFlow(KEY_ADMIN_REFRESH_SIGNAL, 0)
+                    .collectAsState()
+                val requestedTab = requestedTabName?.let { name ->
+                    AdminTab.entries.firstOrNull { it.name == name }
+                }
+
+                AdminDashboardScreen(
                     user = authenticated.session.user,
                     isLoggingOut = authenticated.isLoggingOut,
-                    onLogout = sessionViewModel::logout
+                    dashboardViewModel = dashboardViewModel,
+                    complaintsViewModel = complaintsViewModel,
+                    usersViewModel = usersViewModel,
+                    notificationsViewModel = notificationsViewModel,
+                    requestedTab = requestedTab,
+                    refreshSignal = refreshSignal,
+                    onRequestedTabConsumed = {
+                        backStackEntry.savedStateHandle[KEY_ADMIN_TARGET_TAB] = null
+                    },
+                    onNavigateToCreateComplaint = {
+                        navController.navigate(Screen.AdminComplaintForm.createRoute()) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onNavigateToEditComplaint = { complaintId ->
+                        navController.navigate(Screen.AdminComplaintForm.createRoute(complaintId)) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onNavigateToComplaintDetail = { complaintId ->
+                        navController.navigate(Screen.AdminComplaintDetail.createRoute(complaintId)) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onLogoutClick = sessionViewModel::logout
+                )
+            } else {
+                AuthLoadingScreen()
+            }
+        }
+
+        composable(
+            route = Screen.AdminComplaintForm.route,
+            arguments = listOf(
+                navArgument(Screen.AdminComplaintForm.ARG_COMPLAINT_ID) {
+                    type = NavType.IntType
+                    defaultValue = -1
+                }
+            )
+        ) { backStackEntry ->
+            val authenticated = sessionState as? SessionUiState.Authenticated
+            if (authenticated != null && authenticated.session.user.role == UserRole.ADMIN) {
+                val rawComplaintId = backStackEntry.arguments?.getInt(Screen.AdminComplaintForm.ARG_COMPLAINT_ID) ?: -1
+                val complaintId = rawComplaintId.takeIf { it > 0 }
+                val formViewModel: AdminComplaintFormViewModel = viewModel(
+                    factory = AdminComplaintFormViewModel.factory(
+                        categoryRepository = appContainer.categoryRepository,
+                        complaintRepository = appContainer.complaintRepository,
+                        localPhotoStorage = appContainer.localPhotoStorage
+                    )
+                )
+
+                AdminComplaintFormScreen(
+                    complaintId = complaintId,
+                    viewModel = formViewModel,
+                    onSaved = {
+                        val previousHandle = navController.previousBackStackEntry?.savedStateHandle
+                        val previousRoute = navController.previousBackStackEntry?.destination?.route
+                        if (previousRoute == Screen.AdminDashboard.route) {
+                            previousHandle?.set(KEY_ADMIN_TARGET_TAB, AdminTab.COMPLAINTS.name)
+                            val prevSignal = previousHandle?.get<Int>(KEY_ADMIN_REFRESH_SIGNAL) ?: 0
+                            previousHandle?.set(KEY_ADMIN_REFRESH_SIGNAL, prevSignal + 1)
+                        } else {
+                            val prevSignal = previousHandle?.get<Int>(KEY_ADMIN_DETAIL_REFRESH_SIGNAL) ?: 0
+                            previousHandle?.set(KEY_ADMIN_DETAIL_REFRESH_SIGNAL, prevSignal + 1)
+                        }
+                        navController.popBackStack()
+                    },
+                    onCancel = {
+                        navController.popBackStack()
+                    }
+                )
+            } else {
+                AuthLoadingScreen()
+            }
+        }
+
+        composable(
+            route = Screen.AdminComplaintDetail.route,
+            arguments = listOf(
+                navArgument(Screen.AdminComplaintDetail.ARG_COMPLAINT_ID) {
+                    type = NavType.IntType
+                }
+            )
+        ) { backStackEntry ->
+            val authenticated = sessionState as? SessionUiState.Authenticated
+            if (authenticated != null && authenticated.session.user.role == UserRole.ADMIN) {
+                val complaintId = backStackEntry.arguments?.getInt(Screen.AdminComplaintDetail.ARG_COMPLAINT_ID) ?: 0
+                val detailViewModel: AdminComplaintDetailViewModel = viewModel(
+                    factory = AdminComplaintDetailViewModel.factory(
+                        complaintRepository = appContainer.complaintRepository,
+                        userRepository = appContainer.userRepository
+                    )
+                )
+                val detailRefreshSignal by backStackEntry.savedStateHandle
+                    .getStateFlow(KEY_ADMIN_DETAIL_REFRESH_SIGNAL, 0)
+                    .collectAsState()
+
+                LaunchedEffect(detailRefreshSignal) {
+                    if (detailRefreshSignal > 0) {
+                        detailViewModel.loadComplaint(complaintId)
+                    }
+                }
+
+                AdminComplaintDetailScreen(
+                    complaintId = complaintId,
+                    viewModel = detailViewModel,
+                    onEditClick = { editId ->
+                        navController.navigate(Screen.AdminComplaintForm.createRoute(editId)) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onDeleted = {
+                        val previousHandle = navController.previousBackStackEntry?.savedStateHandle
+                        val prevSignal = previousHandle?.get<Int>(KEY_ADMIN_REFRESH_SIGNAL) ?: 0
+                        previousHandle?.set(KEY_ADMIN_REFRESH_SIGNAL, prevSignal + 1)
+                        navController.popBackStack()
+                    },
+                    onBackClick = {
+                        val previousHandle = navController.previousBackStackEntry?.savedStateHandle
+                        val prevSignal = previousHandle?.get<Int>(KEY_ADMIN_REFRESH_SIGNAL) ?: 0
+                        previousHandle?.set(KEY_ADMIN_REFRESH_SIGNAL, prevSignal + 1)
+                        navController.popBackStack()
+                    }
                 )
             } else {
                 AuthLoadingScreen()
