@@ -5,11 +5,18 @@ import com.sazconf.campusfix.data.local.LocalPhotoStorage
 import com.sazconf.campusfix.data.local.PhotoValidator
 import com.sazconf.campusfix.data.remote.ApiErrorParser
 import com.sazconf.campusfix.data.remote.ApiService
+import com.sazconf.campusfix.data.remote.dto.AssignTechnicianRequest
+import com.sazconf.campusfix.data.remote.dto.RequestReworkRequest
+import com.sazconf.campusfix.data.remote.dto.UpdateComplaintRequest
+import com.sazconf.campusfix.data.remote.dto.UpdateComplaintStatusRequest
+import com.sazconf.campusfix.domain.model.AdminDashboardSummary
 import com.sazconf.campusfix.domain.model.Complaint
 import com.sazconf.campusfix.domain.model.ComplaintStatus
 import com.sazconf.campusfix.domain.model.ComplaintStatusHistory
 import com.sazconf.campusfix.domain.model.CompletionReport
 import com.sazconf.campusfix.domain.model.ReporterDashboardSummary
+import com.sazconf.campusfix.domain.model.ReworkRequestResult
+import com.sazconf.campusfix.domain.model.TechnicianAssignmentResult
 import com.sazconf.campusfix.domain.repository.ComplaintRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -46,6 +53,31 @@ class ComplaintRepositoryImpl(
             Resource.Error(NETWORK_ERROR_MESSAGE)
         } catch (exception: Exception) {
             Resource.Error(exception.localizedMessage ?: "Unable to load dashboard summary.")
+        }
+    }
+
+    override suspend fun getAdminDashboard(): Resource<AdminDashboardSummary> {
+        return try {
+            val response = apiService.getAdminDashboard()
+            if (response.isSuccessful) {
+                val body = response.body()
+                val summary = body?.data?.toDomain()
+                if (body?.success == true && summary != null) {
+                    Resource.Success(summary)
+                } else {
+                    Resource.Error(body?.message ?: "Failed to load admin dashboard summary.")
+                }
+            } else {
+                val parsed = ApiErrorParser.parse(
+                    httpCode = response.code(),
+                    rawErrorBody = response.errorBody()?.string()
+                )
+                Resource.Error(parsed.message)
+            }
+        } catch (_: IOException) {
+            Resource.Error(NETWORK_ERROR_MESSAGE)
+        } catch (exception: Exception) {
+            Resource.Error(exception.localizedMessage ?: "Unable to load admin dashboard summary.")
         }
     }
 
@@ -134,6 +166,178 @@ class ComplaintRepositoryImpl(
             Resource.Error(NETWORK_ERROR_MESSAGE)
         } catch (exception: Exception) {
             Resource.Error(exception.localizedMessage ?: "Unable to submit complaint.")
+        }
+    }
+
+    override suspend fun updateComplaint(
+        complaintId: Int,
+        categoryId: Int?,
+        title: String?,
+        description: String?,
+        location: String?
+    ): Resource<Complaint> {
+        val cleanTitle = title?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanDescription = description?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanLocation = location?.trim()?.takeIf { it.isNotEmpty() }
+        if (categoryId == null && cleanTitle == null && cleanDescription == null && cleanLocation == null) {
+            return Resource.Error("Please provide at least one field to update.")
+        }
+
+        return try {
+            val response = apiService.updateComplaint(
+                id = complaintId,
+                request = UpdateComplaintRequest(
+                    categoryId = categoryId,
+                    title = cleanTitle,
+                    description = cleanDescription,
+                    location = cleanLocation
+                )
+            )
+            if (response.isSuccessful) {
+                val body = response.body()
+                val updated = body?.data?.complaint?.toDomain()
+                if (body?.success == true && updated != null) {
+                    Resource.Success(updated)
+                } else {
+                    Resource.Error(body?.message ?: "Failed to update complaint.")
+                }
+            } else {
+                val parsed = ApiErrorParser.parse(
+                    httpCode = response.code(),
+                    rawErrorBody = response.errorBody()?.string()
+                )
+                Resource.Error(parsed.message)
+            }
+        } catch (_: IOException) {
+            Resource.Error(NETWORK_ERROR_MESSAGE)
+        } catch (exception: Exception) {
+            Resource.Error(exception.localizedMessage ?: "Unable to update complaint.")
+        }
+    }
+
+    override suspend fun deleteComplaint(complaintId: Int): Resource<Unit> {
+        return try {
+            val response = apiService.deleteComplaint(complaintId)
+            if (response.isSuccessful) {
+                val body = response.body()
+                if (body?.success == true) {
+                    Resource.Success(Unit)
+                } else {
+                    Resource.Error(body?.message ?: "Failed to delete complaint.")
+                }
+            } else {
+                val parsed = ApiErrorParser.parse(
+                    httpCode = response.code(),
+                    rawErrorBody = response.errorBody()?.string()
+                )
+                Resource.Error(parsed.message)
+            }
+        } catch (_: IOException) {
+            Resource.Error(NETWORK_ERROR_MESSAGE)
+        } catch (exception: Exception) {
+            Resource.Error(exception.localizedMessage ?: "Unable to delete complaint.")
+        }
+    }
+
+    override suspend fun assignTechnician(
+        complaintId: Int,
+        technicianId: Int
+    ): Resource<TechnicianAssignmentResult> {
+        return try {
+            val response = apiService.assignTechnician(
+                id = complaintId,
+                request = AssignTechnicianRequest(technicianId = technicianId)
+            )
+            if (response.isSuccessful) {
+                val body = response.body()
+                val result = body?.data?.toDomain()
+                if (body?.success == true && result != null) {
+                    Resource.Success(result)
+                } else {
+                    Resource.Error(body?.message ?: "Failed to assign technician.")
+                }
+            } else {
+                val parsed = ApiErrorParser.parse(
+                    httpCode = response.code(),
+                    rawErrorBody = response.errorBody()?.string()
+                )
+                Resource.Error(parsed.message)
+            }
+        } catch (_: IOException) {
+            Resource.Error(NETWORK_ERROR_MESSAGE)
+        } catch (exception: Exception) {
+            Resource.Error(exception.localizedMessage ?: "Unable to assign technician.")
+        }
+    }
+
+    override suspend fun updateComplaintStatus(
+        complaintId: Int,
+        status: ComplaintStatus,
+        remark: String?
+    ): Resource<Complaint> {
+        val cleanRemark = remark?.trim()?.takeIf { it.isNotEmpty() }
+        return try {
+            val response = apiService.updateComplaintStatus(
+                id = complaintId,
+                request = UpdateComplaintStatusRequest(
+                    status = status.apiValue,
+                    remark = cleanRemark
+                )
+            )
+            if (response.isSuccessful) {
+                val body = response.body()
+                val updated = body?.data?.complaint?.toDomain()
+                if (body?.success == true && updated != null) {
+                    Resource.Success(updated)
+                } else {
+                    Resource.Error(body?.message ?: "Failed to update complaint status.")
+                }
+            } else {
+                val parsed = ApiErrorParser.parse(
+                    httpCode = response.code(),
+                    rawErrorBody = response.errorBody()?.string()
+                )
+                Resource.Error(parsed.message)
+            }
+        } catch (_: IOException) {
+            Resource.Error(NETWORK_ERROR_MESSAGE)
+        } catch (exception: Exception) {
+            Resource.Error(exception.localizedMessage ?: "Unable to update complaint status.")
+        }
+    }
+
+    override suspend fun requestRework(
+        complaintId: Int,
+        remark: String
+    ): Resource<ReworkRequestResult> {
+        val cleanRemark = remark.trim()
+        if (cleanRemark.isEmpty()) {
+            return Resource.Error("Rework remark is required.")
+        }
+        return try {
+            val response = apiService.requestRework(
+                id = complaintId,
+                request = RequestReworkRequest(remark = cleanRemark)
+            )
+            if (response.isSuccessful) {
+                val body = response.body()
+                val result = body?.data?.toDomain()
+                if (body?.success == true && result != null) {
+                    Resource.Success(result)
+                } else {
+                    Resource.Error(body?.message ?: "Failed to request rework.")
+                }
+            } else {
+                val parsed = ApiErrorParser.parse(
+                    httpCode = response.code(),
+                    rawErrorBody = response.errorBody()?.string()
+                )
+                Resource.Error(parsed.message)
+            }
+        } catch (_: IOException) {
+            Resource.Error(NETWORK_ERROR_MESSAGE)
+        } catch (exception: Exception) {
+            Resource.Error(exception.localizedMessage ?: "Unable to request rework.")
         }
     }
 
