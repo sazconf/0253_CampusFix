@@ -6,13 +6,18 @@ import com.sazconf.campusfix.data.local.CategoryLocalDataSource
 import com.sazconf.campusfix.data.local.DraftLocalDataSource
 import com.sazconf.campusfix.data.local.LocalPhotoStorage
 import com.sazconf.campusfix.data.remote.ApiService
+import com.sazconf.campusfix.data.remote.dto.AdminDashboardDto
 import com.sazconf.campusfix.data.remote.dto.ApiResponse
+import com.sazconf.campusfix.data.remote.dto.AssignTechnicianDataDto
+import com.sazconf.campusfix.data.remote.dto.AssignTechnicianRequest
 import com.sazconf.campusfix.data.remote.dto.AuthSessionDataDto
 import com.sazconf.campusfix.data.remote.dto.CategoryDto
 import com.sazconf.campusfix.data.remote.dto.ComplaintDto
 import com.sazconf.campusfix.data.remote.dto.ComplaintEnvelopeDto
 import com.sazconf.campusfix.data.remote.dto.ComplaintStatusHistoryDto
 import com.sazconf.campusfix.data.remote.dto.CompletionReportDto
+import com.sazconf.campusfix.data.remote.dto.CreateUserRequest
+import com.sazconf.campusfix.data.remote.dto.DeleteComplaintDataDto
 import com.sazconf.campusfix.data.remote.dto.LoginRequest
 import com.sazconf.campusfix.data.remote.dto.LogoutRequest
 import com.sazconf.campusfix.data.remote.dto.NotificationDto
@@ -21,6 +26,16 @@ import com.sazconf.campusfix.data.remote.dto.RefreshTokenRequest
 import com.sazconf.campusfix.data.remote.dto.RegisterDataDto
 import com.sazconf.campusfix.data.remote.dto.RegisterRequest
 import com.sazconf.campusfix.data.remote.dto.ReporterDashboardDto
+import com.sazconf.campusfix.data.remote.dto.RequestReworkRequest
+import com.sazconf.campusfix.data.remote.dto.ReworkDataDto
+import com.sazconf.campusfix.data.remote.dto.SoftDeleteUserDataDto
+import com.sazconf.campusfix.data.remote.dto.UpdateComplaintRequest
+import com.sazconf.campusfix.data.remote.dto.UpdateComplaintStatusRequest
+import com.sazconf.campusfix.data.remote.dto.UpdateUserRequest
+import com.sazconf.campusfix.data.remote.dto.UpdateUserStatusRequest
+import com.sazconf.campusfix.data.remote.dto.UserDto
+import com.sazconf.campusfix.data.remote.dto.UserEnvelopeDto
+import com.sazconf.campusfix.domain.model.AdminDashboardSummary
 import com.sazconf.campusfix.domain.model.Complaint
 import com.sazconf.campusfix.domain.model.ComplaintCategory
 import com.sazconf.campusfix.domain.model.ComplaintDraft
@@ -28,6 +43,8 @@ import com.sazconf.campusfix.domain.model.ComplaintStatus
 import com.sazconf.campusfix.domain.model.ComplaintStatusHistory
 import com.sazconf.campusfix.domain.model.CompletionReport
 import com.sazconf.campusfix.domain.model.ReporterDashboardSummary
+import com.sazconf.campusfix.domain.model.ReworkRequestResult
+import com.sazconf.campusfix.domain.model.TechnicianAssignmentResult
 import com.sazconf.campusfix.domain.repository.ComplaintRepository
 import kotlinx.coroutines.test.runTest
 import okhttp3.MultipartBody
@@ -266,6 +283,9 @@ class DraftAndCategoryRepositoryTest {
         override suspend fun getReporterDashboard(): Resource<ReporterDashboardSummary> =
             Resource.Success(ReporterDashboardSummary())
 
+        override suspend fun getAdminDashboard(): Resource<AdminDashboardSummary> =
+            Resource.Success(AdminDashboardSummary())
+
         override suspend fun getComplaints(
             search: String?,
             status: ComplaintStatus?,
@@ -297,6 +317,33 @@ class DraftAndCategoryRepositoryTest {
                 )
             }
         }
+
+        override suspend fun updateComplaint(
+            complaintId: Int,
+            categoryId: Int?,
+            title: String?,
+            description: String?,
+            location: String?
+        ): Resource<Complaint> = Resource.Error("Not stubbed")
+
+        override suspend fun deleteComplaint(complaintId: Int): Resource<Unit> =
+            Resource.Error("Not stubbed")
+
+        override suspend fun assignTechnician(
+            complaintId: Int,
+            technicianId: Int
+        ): Resource<TechnicianAssignmentResult> = Resource.Error("Not stubbed")
+
+        override suspend fun updateComplaintStatus(
+            complaintId: Int,
+            status: ComplaintStatus,
+            remark: String?
+        ): Resource<Complaint> = Resource.Error("Not stubbed")
+
+        override suspend fun requestRework(
+            complaintId: Int,
+            remark: String
+        ): Resource<ReworkRequestResult> = Resource.Error("Not stubbed")
 
         override suspend fun getComplaintDetail(complaintId: Int): Resource<Complaint> =
             Resource.Error("Not stubbed")
@@ -359,6 +406,29 @@ class DraftAndCategoryRepositoryTest {
         override suspend fun getComplaintDetail(id: Int): Response<ApiResponse<ComplaintEnvelopeDto>> =
             error("Unused")
 
+        override suspend fun updateComplaint(
+            id: Int,
+            request: UpdateComplaintRequest
+        ): Response<ApiResponse<ComplaintEnvelopeDto>> = error("Unused")
+
+        override suspend fun deleteComplaint(id: Int): Response<ApiResponse<DeleteComplaintDataDto>> =
+            error("Unused")
+
+        override suspend fun assignTechnician(
+            id: Int,
+            request: AssignTechnicianRequest
+        ): Response<ApiResponse<AssignTechnicianDataDto>> = error("Unused")
+
+        override suspend fun updateComplaintStatus(
+            id: Int,
+            request: UpdateComplaintStatusRequest
+        ): Response<ApiResponse<ComplaintEnvelopeDto>> = error("Unused")
+
+        override suspend fun requestRework(
+            id: Int,
+            request: RequestReworkRequest
+        ): Response<ApiResponse<ReworkDataDto>> = error("Unused")
+
         override suspend fun getComplaintHistory(id: Int): Response<ApiResponse<List<ComplaintStatusHistoryDto>>> =
             error("Unused")
 
@@ -372,12 +442,41 @@ class DraftAndCategoryRepositoryTest {
         override suspend fun getReporterDashboard(): Response<ApiResponse<ReporterDashboardDto>> =
             error("Unused")
 
+        override suspend fun getAdminDashboard(): Response<ApiResponse<AdminDashboardDto>> =
+            error("Unused")
+
         override suspend fun getNotifications(
             page: Int,
             perPage: Int
         ): Response<ApiResponse<List<NotificationDto>>> = error("Unused")
 
         override suspend fun markNotificationRead(id: Int): Response<ApiResponse<NotificationEnvelopeDto>> =
+            error("Unused")
+
+        override suspend fun getUsers(
+            search: String?,
+            role: String?,
+            page: Int,
+            perPage: Int
+        ): Response<ApiResponse<List<UserDto>>> = error("Unused")
+
+        override suspend fun createUser(request: CreateUserRequest): Response<ApiResponse<UserEnvelopeDto>> =
+            error("Unused")
+
+        override suspend fun getUser(id: Int): Response<ApiResponse<UserEnvelopeDto>> =
+            error("Unused")
+
+        override suspend fun updateUser(
+            id: Int,
+            request: UpdateUserRequest
+        ): Response<ApiResponse<UserEnvelopeDto>> = error("Unused")
+
+        override suspend fun updateUserStatus(
+            id: Int,
+            request: UpdateUserStatusRequest
+        ): Response<ApiResponse<UserEnvelopeDto>> = error("Unused")
+
+        override suspend fun deleteUser(id: Int): Response<ApiResponse<SoftDeleteUserDataDto>> =
             error("Unused")
     }
 }
