@@ -18,15 +18,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -63,6 +69,10 @@ import com.sazconf.campusfix.feature.reporter.ReporterInfoBanner
 import com.sazconf.campusfix.feature.reporter.ReviewStatusBadge
 import com.sazconf.campusfix.feature.reporter.formatApiDate
 
+/**
+ * Admin Complaint Details, Technician Assignment/Reassignment, Completion Report Review,
+ * Rework Request, Status Closure, and Permanent Deletion screen (03_Admin_Wireframes.puml).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminComplaintDetailScreen(
@@ -74,7 +84,12 @@ fun AdminComplaintDetailScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
+
     var showAssignDialog by remember { mutableStateOf(false) }
+    var showApproveDialog by remember { mutableStateOf(false) }
+    var showReworkDialog by remember { mutableStateOf(false) }
+    var showCloseDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(complaintId) {
         viewModel.loadComplaint(complaintId)
@@ -98,6 +113,85 @@ fun AdminComplaintDetailScreen(
             onConfirm = { selectedTechId ->
                 showAssignDialog = false
                 viewModel.assignTechnician(selectedTechId)
+            }
+        )
+    }
+
+    if (showApproveDialog && complaint != null) {
+        ApproveCompletionDialog(
+            complaintTitle = complaint.title,
+            onDismiss = { showApproveDialog = false },
+            onConfirm = { optionalRemark ->
+                showApproveDialog = false
+                viewModel.approveAndMarkCompleted(optionalRemark)
+            }
+        )
+    }
+
+    if (showReworkDialog && complaint != null) {
+        MandatoryRemarkDialog(
+            title = "Request Rework",
+            description = "Provide clear rework instructions for the technician. " +
+                "The complaint will remain in Assigned - In Progress status.",
+            remarkLabel = "Rework Remark (Required)",
+            remarkPlaceholder = "e.g., Light still flickers; please inspect wiring.",
+            confirmLabel = "REQUEST REWORK",
+            validator = AdminValidator::validateReworkRemark,
+            isDestructive = false,
+            onDismiss = { showReworkDialog = false },
+            onConfirm = { remark ->
+                showReworkDialog = false
+                viewModel.requestRework(remark)
+            }
+        )
+    }
+
+    if (showCloseDialog && complaint != null) {
+        MandatoryRemarkDialog(
+            title = "Close Complaint",
+            description = "Closing a complaint is terminal and cannot be undone. " +
+                "Please enter a closure remark explaining why this complaint is being closed.",
+            remarkLabel = "Closure Remark (Required)",
+            remarkPlaceholder = "e.g., Duplicate report or issue resolved externally.",
+            confirmLabel = "CLOSE COMPLAINT",
+            validator = AdminValidator::validateClosureRemark,
+            isDestructive = true,
+            onDismiss = { showCloseDialog = false },
+            onConfirm = { remark ->
+                showCloseDialog = false
+                viewModel.closeComplaint(remark)
+            }
+        )
+    }
+
+    if (showDeleteDialog && complaint != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text(text = "Delete Complaint Permanently?") },
+            text = {
+                Text(
+                    text = "Are you sure you want to permanently delete #${complaint.id} \"${complaint.title}\"? " +
+                        "All associated assignments, completion reports, status history, and photos will be removed."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteDialog = false
+                        viewModel.deleteComplaint()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text(text = "DELETE")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) {
+                    Text(text = "CANCEL")
+                }
             }
         )
     }
@@ -396,7 +490,7 @@ fun AdminComplaintDetailScreen(
                     }
                 }
 
-                // 4. Completion Reports Display
+                // 4. Completion Reports & Review Section (FR-025–FR-028)
                 item {
                     Card(
                         shape = RoundedCornerShape(14.dp),
@@ -418,7 +512,7 @@ fun AdminComplaintDetailScreen(
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    text = "Completion Reports",
+                                    text = "Completion Reports & Review",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -442,25 +536,125 @@ fun AdminComplaintDetailScreen(
                                     )
                                 }
                             }
+
+                            if (uiState.canMarkCompleted) {
+                                HorizontalDivider()
+                                Text(
+                                    text = "Review Pending Completion Report",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Button(
+                                    onClick = { showApproveDialog = true },
+                                    enabled = !uiState.isMutating,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(text = "APPROVE & MARK COMPLETED")
+                                }
+                                OutlinedButton(
+                                    onClick = { showReworkDialog = true },
+                                    enabled = !uiState.isMutating,
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.error
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Replay,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(text = "REQUEST REWORK")
+                                }
+                            } else if (uiState.canModifyWorkflow) {
+                                Text(
+                                    text = "Approval and Rework actions become available once the assigned technician submits a pending completion report.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
 
-                // 5. Edit Action
+                // 5. Administrative Management Actions (Edit, Close, Delete)
                 item {
-                    OutlinedButton(
-                        onClick = { onEditClick(complaint.id) },
-                        enabled = !uiState.isMutating,
-                        shape = RoundedCornerShape(10.dp),
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = "EDIT COMPLAINT")
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "Complaint Management Actions",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+
+                            OutlinedButton(
+                                onClick = { onEditClick(complaint.id) },
+                                enabled = !uiState.isMutating,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(text = "EDIT COMPLAINT")
+                            }
+
+                            if (uiState.canModifyWorkflow) {
+                                OutlinedButton(
+                                    onClick = { showCloseDialog = true },
+                                    enabled = !uiState.isMutating,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Block,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(text = "CLOSE COMPLAINT")
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = { showDeleteDialog = true },
+                                enabled = !uiState.isMutating,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DeleteOutline,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(text = "DELETE COMPLAINT")
+                            }
+                        }
                     }
                 }
 
@@ -681,6 +875,119 @@ private fun AssignTechnicianDialog(
                 enabled = selectedTechId != null && !isLoadingTechnicians
             ) {
                 Text(text = "CONFIRM ASSIGNMENT")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "CANCEL")
+            }
+        }
+    )
+}
+
+@Composable
+private fun ApproveCompletionDialog(
+    complaintTitle: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String?) -> Unit
+) {
+    var remark by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = "Approve & Mark Completed") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Approving the pending completion report will mark \"$complaintTitle\" as Completed (terminal). This cannot be reopened.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = remark,
+                    onValueChange = { remark = it },
+                    label = { Text("Approval Remark (Optional)") },
+                    placeholder = { Text("e.g., Verified repaired and functioning.") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(remark.trim().takeIf { it.isNotEmpty() }) }) {
+                Text(text = "MARK AS COMPLETED")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "CANCEL")
+            }
+        }
+    )
+}
+
+@Composable
+private fun MandatoryRemarkDialog(
+    title: String,
+    description: String,
+    remarkLabel: String,
+    remarkPlaceholder: String,
+    confirmLabel: String,
+    validator: (String) -> String?,
+    isDestructive: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var remark by remember { mutableStateOf("") }
+    var remarkError by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = remark,
+                    onValueChange = {
+                        remark = it
+                        remarkError = null
+                    },
+                    label = { Text(remarkLabel) },
+                    placeholder = { Text(remarkPlaceholder) },
+                    minLines = 3,
+                    maxLines = 5,
+                    isError = remarkError != null,
+                    supportingText = remarkError?.let { { Text(it) } },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val error = validator(remark)
+                    if (error != null) {
+                        remarkError = error
+                    } else {
+                        onConfirm(remark.trim())
+                    }
+                },
+                colors = if (isDestructive) {
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                } else {
+                    ButtonDefaults.buttonColors()
+                }
+            ) {
+                Text(text = confirmLabel)
             }
         },
         dismissButton = {
