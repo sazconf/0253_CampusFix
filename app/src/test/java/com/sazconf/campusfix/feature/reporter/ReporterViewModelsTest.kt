@@ -4,6 +4,7 @@ import android.net.Uri
 import com.sazconf.campusfix.core.common.Resource
 import com.sazconf.campusfix.data.local.LocalPhotoStorage
 import com.sazconf.campusfix.data.repository.CategoryRepositoryImpl
+import com.sazconf.campusfix.domain.model.AdminDashboardSummary
 import com.sazconf.campusfix.domain.model.Assignment
 import com.sazconf.campusfix.domain.model.Complaint
 import com.sazconf.campusfix.domain.model.ComplaintCategory
@@ -16,6 +17,8 @@ import com.sazconf.campusfix.domain.model.NotificationsPage
 import com.sazconf.campusfix.domain.model.ReporterComplaintCounts
 import com.sazconf.campusfix.domain.model.ReporterDashboardSummary
 import com.sazconf.campusfix.domain.model.ReviewStatus
+import com.sazconf.campusfix.domain.model.ReworkRequestResult
+import com.sazconf.campusfix.domain.model.TechnicianAssignmentResult
 import com.sazconf.campusfix.domain.model.UserRole
 import com.sazconf.campusfix.domain.repository.CategoryLoadResult
 import com.sazconf.campusfix.domain.repository.CategoryRepository
@@ -288,6 +291,9 @@ class ReporterViewModelsTest {
         override suspend fun getReporterDashboard(): Resource<ReporterDashboardSummary> =
             Resource.Success(dashboardSummary)
 
+        override suspend fun getAdminDashboard(): Resource<AdminDashboardSummary> =
+            Resource.Success(AdminDashboardSummary())
+
         override suspend fun getComplaints(
             search: String?,
             status: ComplaintStatus?,
@@ -308,6 +314,34 @@ class ReporterViewModelsTest {
             location: String,
             localPhotoPath: String?
         ): Resource<Complaint> = Resource.Success(sampleComplaint(id = 99))
+
+        override suspend fun updateComplaint(
+            complaintId: Int,
+            categoryId: Int?,
+            title: String?,
+            description: String?,
+            location: String?
+        ): Resource<Complaint> = Resource.Success(sampleComplaint(id = complaintId))
+
+        override suspend fun deleteComplaint(complaintId: Int): Resource<Unit> =
+            Resource.Success(Unit)
+
+        override suspend fun assignTechnician(
+            complaintId: Int,
+            technicianId: Int
+        ): Resource<TechnicianAssignmentResult> =
+            Resource.Success(TechnicianAssignmentResult(sampleComplaint(id = complaintId), false))
+
+        override suspend fun updateComplaintStatus(
+            complaintId: Int,
+            status: ComplaintStatus,
+            remark: String?
+        ): Resource<Complaint> = Resource.Success(sampleComplaint(id = complaintId).copy(status = status))
+
+        override suspend fun requestRework(
+            complaintId: Int,
+            remark: String
+        ): Resource<ReworkRequestResult> = Resource.Error("Not stubbed")
 
         override suspend fun getComplaintDetail(complaintId: Int): Resource<Complaint> =
             Resource.Success(sampleComplaint(id = complaintId))
