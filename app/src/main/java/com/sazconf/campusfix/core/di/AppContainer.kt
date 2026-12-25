@@ -18,12 +18,14 @@ import com.sazconf.campusfix.data.repository.CategoryRepositoryImpl
 import com.sazconf.campusfix.data.repository.ComplaintRepositoryImpl
 import com.sazconf.campusfix.data.repository.DraftRepositoryImpl
 import com.sazconf.campusfix.data.repository.NotificationRepositoryImpl
+import com.sazconf.campusfix.data.repository.TechnicianRepositoryImpl
 import com.sazconf.campusfix.data.repository.UserRepositoryImpl
 import com.sazconf.campusfix.domain.repository.AuthRepository
 import com.sazconf.campusfix.domain.repository.CategoryRepository
 import com.sazconf.campusfix.domain.repository.ComplaintRepository
 import com.sazconf.campusfix.domain.repository.DraftRepository
 import com.sazconf.campusfix.domain.repository.NotificationRepository
+import com.sazconf.campusfix.domain.repository.TechnicianRepository
 import com.sazconf.campusfix.domain.repository.UserRepository
 
 class AppContainer(context: Context) {
@@ -114,5 +116,12 @@ class AppContainer(context: Context) {
 
     val userRepository: UserRepository by lazy {
         UserRepositoryImpl(apiService = apiService)
+    }
+
+    val technicianRepository: TechnicianRepository by lazy {
+        TechnicianRepositoryImpl(
+            apiService = apiService,
+            localPhotoStorage = localPhotoStorage
+        )
     }
 }
