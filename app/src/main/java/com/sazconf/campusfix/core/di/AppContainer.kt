@@ -1,7 +1,9 @@
 package com.sazconf.campusfix.core.di
 
 import android.content.Context
+import com.sazconf.campusfix.core.network.AndroidConnectivityMonitor
 import com.sazconf.campusfix.core.network.AuthInterceptor
+import com.sazconf.campusfix.core.network.ConnectivityMonitor
 import com.sazconf.campusfix.core.network.NetworkClient
 import com.sazconf.campusfix.core.network.TokenAuthenticator
 import com.sazconf.campusfix.data.local.AppPrivatePhotoStorage
@@ -20,6 +22,7 @@ import com.sazconf.campusfix.data.repository.DraftRepositoryImpl
 import com.sazconf.campusfix.data.repository.NotificationRepositoryImpl
 import com.sazconf.campusfix.data.repository.TechnicianRepositoryImpl
 import com.sazconf.campusfix.data.repository.UserRepositoryImpl
+import com.sazconf.campusfix.data.sync.OfflineSyncManager
 import com.sazconf.campusfix.domain.repository.AuthRepository
 import com.sazconf.campusfix.domain.repository.CategoryRepository
 import com.sazconf.campusfix.domain.repository.ComplaintRepository
@@ -31,6 +34,10 @@ import com.sazconf.campusfix.domain.repository.UserRepository
 class AppContainer(context: Context) {
 
     private val appContext: Context = context.applicationContext
+
+    val connectivityMonitor: ConnectivityMonitor by lazy {
+        AndroidConnectivityMonitor(appContext)
+    }
 
     val preferencesManager: PreferencesManager by lazy {
         PreferencesManager(appContext)
@@ -124,6 +131,16 @@ class AppContainer(context: Context) {
     val technicianRepository: TechnicianRepository by lazy {
         TechnicianRepositoryImpl(
             apiService = apiService,
+            localPhotoStorage = localPhotoStorage
+        )
+    }
+
+    val offlineSyncManager: OfflineSyncManager by lazy {
+        OfflineSyncManager(
+            connectivityMonitor = connectivityMonitor,
+            categoryRepository = categoryRepository,
+            draftRepository = draftRepository,
+            draftLocalDataSource = draftLocalDataSource,
             localPhotoStorage = localPhotoStorage
         )
     }
