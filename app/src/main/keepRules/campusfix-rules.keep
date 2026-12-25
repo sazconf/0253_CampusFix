@@ -1,0 +1,22 @@
+# CampusFix R8 Full-Mode Keep Rules (AGP 9.3+ keepRules source set)
+#
+# Preserve Gson-serialized REST API request/response DTO classes, fields,
+# and generic signatures so R8 full mode does not strip or rename JSON mappings.
+-keepattributes Signature,InnerClasses,EnclosingMethod
+-keepattributes RuntimeVisibleAnnotations,AnnotationDefault
+
+# Keep all CampusFix REST DTO models used with Gson + Retrofit
+-keep,allowobfuscation,allowshrinking class com.sazconf.campusfix.data.remote.dto.** {
+    <fields>;
+    <init>(...);
+}
+
+# Keep any field annotated with Gson's @SerializedName
+-keepclassmembers class * {
+    @com.google.gson.annotations.SerializedName <fields>;
+}
+
+# Keep generic return types on Retrofit ApiService interface
+-keep,allowshrinking,allowobfuscation interface com.sazconf.campusfix.data.remote.ApiService {
+    <methods>;
+}

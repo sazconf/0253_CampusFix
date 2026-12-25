@@ -25,8 +25,16 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
-            isMinifyEnabled = false
+            // Enables full R8 code & optimized resource shrinking (AGP 9.3+ DSL).
+            // Custom Gson/Retrofit rules are loaded automatically from src/main/keepRules/*.keep.
+            optimization {
+                enable = true
+            }
         }
     }
     compileOptions {
@@ -58,7 +66,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging.interceptor)
 
-    // Storage
+    // Storage (Direct Android SQLite + DataStore Preferences; no Room per SRS 18.1)
     implementation(libs.androidx.datastore.preferences)
 
     // Coroutines
