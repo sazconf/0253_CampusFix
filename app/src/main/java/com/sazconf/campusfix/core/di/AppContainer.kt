@@ -90,7 +90,10 @@ class AppContainer(context: Context) {
     val categoryRepository: CategoryRepository by lazy {
         CategoryRepositoryImpl(
             apiService = apiService,
-            localDataSource = categoryLocalDataSource
+            localDataSource = categoryLocalDataSource,
+            onCategoriesSynced = { timestamp ->
+                preferencesManager.recordCategorySyncTimestamp(timestamp)
+            }
         )
     }
 

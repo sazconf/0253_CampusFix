@@ -11,7 +11,9 @@ import java.io.IOException
 
 class CategoryRepositoryImpl(
     private val apiService: ApiService,
-    private val localDataSource: CategoryLocalDataSource
+    private val localDataSource: CategoryLocalDataSource,
+    private val onCategoriesSynced: (suspend (Long) -> Unit)? = null,
+    private val clock: () -> Long = System::currentTimeMillis
 ) : CategoryRepository {
 
     override suspend fun getCategories(forceRefresh: Boolean): Resource<CategoryLoadResult> {
@@ -29,6 +31,7 @@ class CategoryRepositoryImpl(
                 val remoteCategories = body?.data?.map { it.toDomain() }.orEmpty()
                 if (body?.success == true && remoteCategories.isNotEmpty()) {
                     localDataSource.replaceCategories(remoteCategories)
+                    onCategoriesSynced?.invoke(clock())
                     Resource.Success(
                         CategoryLoadResult(categories = remoteCategories, isFromCache = false)
                     )

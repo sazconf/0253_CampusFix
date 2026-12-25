@@ -70,6 +70,10 @@ class PreferencesManager(
 
     val userRoleFlow: Flow<UserRole?> = authSessionFlow.map { it?.user?.role }
 
+    val lastCategorySyncMillisFlow: Flow<Long?> = safePreferencesFlow.map { prefs ->
+        prefs[CATEGORIES_LAST_SYNCED_AT_KEY]
+    }
+
     suspend fun saveSession(session: AuthSession) {
         val encryptedAccess = tokenCipher.encrypt(session.accessToken)
         val encryptedRefresh = tokenCipher.encrypt(session.refreshToken)
@@ -122,6 +126,14 @@ class PreferencesManager(
         }
     }
 
+    suspend fun recordCategorySyncTimestamp(timestampMillis: Long) {
+        dataStore.edit { prefs ->
+            prefs[CATEGORIES_LAST_SYNCED_AT_KEY] = timestampMillis
+        }
+    }
+
+    suspend fun getLastCategorySyncMillis(): Long? = lastCategorySyncMillisFlow.first()
+
     companion object {
         val AUTH_TOKEN_KEY = stringPreferencesKey("auth_token")
         val REFRESH_TOKEN_KEY = stringPreferencesKey("refresh_token")
@@ -132,5 +144,6 @@ class PreferencesManager(
         val USER_ACTIVE_KEY = booleanPreferencesKey("user_active")
         val ACCESS_EXPIRES_IN_KEY = longPreferencesKey("access_expires_in")
         val REFRESH_EXPIRES_IN_KEY = longPreferencesKey("refresh_expires_in")
+        val CATEGORIES_LAST_SYNCED_AT_KEY = longPreferencesKey("categories_last_synced_at_ms")
     }
 }
