@@ -14,6 +14,43 @@ CampusFix is a modern Android application for the **Campus Facility Complaint an
 
 ---
 
+## 📅 Weekly Development
+
+Development of CampusFix was structured across four weekly milestones (32 commits per week, 128 commits total):
+
+| Week | Date | Milestone Focus | Commits |
+| :--- | :--- | :--- | :---: |
+| **Week 1** | 03/12/2026 | Project Foundation, Material 3 Theme, Networking, Keystore Storage & Auth/RBAC | 32 |
+| **Week 2** | 10/12/2026 | Domain Models, Direct SQLite Offline Storage & Reporter Experience (5-Tab Shell) | 32 |
+| **Week 3** | 18/12/2026 | Admin Experience (5-Tab Shell), Complaint CRUDS, Assignment/Review & User Management | 32 |
+| **Week 4** | 25/12/2026 | Technician Experience (4-Tab Shell), Offline Sync Resilience, Release Hardening & Full Test Suite | 32 |
+
+### Week 1 — 03/12/2026: Foundation, Security & Authentication
+- Bootstrapped the Android Gradle project (AGP 9 Kotlin DSL, Version Catalog, `AndroidManifest.xml`, architecture docs, and UI wireframes).
+- Built the Material 3 design system, core `Resource` wrapper, manual DI graph (`AppContainer`), and Retrofit/OkHttp networking with `AuthInterceptor` and `TokenAuthenticator` (automatic 401 refresh-token rotation).
+- Implemented Android Keystore AES-256-GCM encrypted `PreferencesManager` (DataStore) for secure JWT session persistence.
+- Delivered Reporter Registration, Login, Session restoration, and Role-Based Access Control (RBAC) route guards in `CampusFixNavHost`, backed by initial Auth unit tests.
+
+### Week 2 — 10/12/2026: Local SQLite & Reporter Experience
+- Defined core complaint, category, status, notification, and draft domain models along with DTOs and `ApiService` endpoints.
+- Built direct Android `SQLiteOpenHelper` persistence (`categories_cache` and per-user `complaint_drafts` tables) and app-private photo storage (`filesDir/draft_photos`) with JPEG/PNG/WebP (≤ 5 MB) validation.
+- Implemented the full 5-tab Reporter shell (**Home**, **My Complaints**, **Drafts**, **Notifications**, **Account**), complaint submission/draft editing, combined AND filtering, and authenticated detail/timeline views.
+- Added Reporter validation, repository, draft/category SQLite, and ViewModel unit tests.
+
+### Week 3 — 18/12/2026: Admin Experience & Workflow Governance
+- Extended repositories and `ApiService` with Admin dashboard metrics, full Complaint CRUDS, Technician assignment/reassignment, completion report review, and `UserRepository` endpoints.
+- Implemented Admin ViewModels and validation rules enforcing mandatory remarks for rework requests and closures as well as immutable terminal statuses (`Completed`, `Closed`).
+- Built the full 5-tab Admin shell (**Dashboard**, **Complaints**, **Users**, **Notifications**, **Account**), complaint create/edit forms, detailed review & assignment dialogs, and User Management strictly scoped to `REPORTER` and `TECHNICIAN` accounts.
+- Added Admin validator, repository, and ViewModel unit tests.
+
+### Week 4 — 25/12/2026: Technician Experience, Offline Sync & Release Hardening
+- Built the full 4-tab Technician shell (**Dashboard**, **My Tasks**, **Alerts**, **Account**), keyword-searchable assigned tasks, task detail view with Reporter photo & Admin rework feedback banners, and completion report submission (requiring both photo proof and remarks) plus Technician unit tests.
+- Added `NetworkConnectivityMonitor`, category sync timestamp tracking, `OfflineSyncManager`, reusable `ConnectivityStatusBanner` across all role dashboards, batch **Sync All Drafts**, and startup orphan photo cleanup.
+- Hardened `backup_rules.xml` and `data_extraction_rules.xml`, configured AGP 9 R8 full-mode optimization with `campusfix-rules.keep`, and added debug `applicationIdSuffix`.
+- Completed network/storage/sync unit tests, on-device SQLite and Compose UI instrumentation tests, and final compliance audit documentation.
+
+---
+
 ## 🛠️ Technology Stack
 
 - **Language:** Kotlin 2.2+
