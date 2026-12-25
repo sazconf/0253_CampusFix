@@ -144,6 +144,7 @@ fun ReporterDashboardScreen(
                     ReporterTab.DRAFTS -> {
                         DraftListTab(
                             uiState = draftsState,
+                            isOnline = isOnline,
                             onSearchQueryChange = { query ->
                                 draftListViewModel.onSearchQueryChange(user.id, query)
                             },
@@ -156,6 +157,11 @@ fun ReporterDashboardScreen(
                             onSubmitDraftClick = { draftId ->
                                 draftListViewModel.submitDraft(user.id, draftId)
                                 dashboardViewModel.refreshLocalDraftCount(user.id)
+                            },
+                            onSyncAllDraftsClick = {
+                                draftListViewModel.syncAllDrafts(user.id) {
+                                    dashboardViewModel.refreshLocalDraftCount(user.id)
+                                }
                             }
                         )
                     }

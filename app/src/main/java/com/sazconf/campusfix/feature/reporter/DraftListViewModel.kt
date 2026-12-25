@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sazconf.campusfix.core.common.Resource
+import com.sazconf.campusfix.data.sync.DraftBatchSyncResult
+import com.sazconf.campusfix.data.sync.OfflineSyncManager
 import com.sazconf.campusfix.domain.model.ComplaintDraft
 import com.sazconf.campusfix.domain.repository.CategoryRepository
 import com.sazconf.campusfix.domain.repository.DraftRepository
@@ -17,6 +19,7 @@ data class DraftListUiState(
     val drafts: List<ComplaintDraft> = emptyList(),
     val searchQuery: String = "",
     val isLoading: Boolean = false,
+    val isSyncingAll: Boolean = false,
     val submittingDraftId: Long? = null,
     val deletingDraftId: Long? = null,
     val hasCachedCategories: Boolean = false,
@@ -26,7 +29,8 @@ data class DraftListUiState(
 
 class DraftListViewModel(
     private val draftRepository: DraftRepository,
-    private val categoryRepository: CategoryRepository
+    private val categoryRepository: CategoryRepository,
+    private val offlineSyncManager: OfflineSyncManager? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DraftListUiState(isLoading = true))
@@ -122,13 +126,104 @@ class DraftListViewModel(
         }
     }
 
+    fun syncAllDrafts(userId: Int, onCompleted: () -> Unit = {}) {
+        if (isActionInProgress()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSyncingAll = true, errorMessage = null, infoMessage = null) }
+            val result = if (offlineSyncManager != null) {
+                offlineSyncManager.syncAllDraftsForUser(userId)
+            } else {
+                fallbackBatchSync(userId)
+            }
+            val refreshed = queryCurrentDrafts(userId)
+
+            when {
+                result.totalDrafts == 0 -> {
+                    _uiState.update {
+                        it.copy(
+                            isSyncingAll = false,
+                            drafts = refreshed,
+                            infoMessage = "No saved drafts to submit."
+                        )
+                    }
+                }
+                result.skippedOffline -> {
+                    _uiState.update {
+                        it.copy(
+                            isSyncingAll = false,
+                            drafts = refreshed,
+                            errorMessage = result.firstErrorMessage
+                                ?: OfflineSyncManager.OFFLINE_SYNC_REQUIRED_MESSAGE
+                        )
+                    }
+                }
+                result.failedCount == 0 -> {
+                    _uiState.update {
+                        it.copy(
+                            isSyncingAll = false,
+                            drafts = refreshed,
+                            infoMessage = "Submitted all ${result.submittedCount} draft(s) successfully."
+                        )
+                    }
+                }
+                result.submittedCount > 0 -> {
+                    _uiState.update {
+                        it.copy(
+                            isSyncingAll = false,
+                            drafts = refreshed,
+                            infoMessage = "Submitted ${result.submittedCount} of ${result.totalDrafts} drafts.",
+                            errorMessage = "${result.failedCount} draft(s) could not be sent and remain safely stored locally."
+                        )
+                    }
+                }
+                else -> {
+                    _uiState.update {
+                        it.copy(
+                            isSyncingAll = false,
+                            drafts = refreshed,
+                            errorMessage = result.firstErrorMessage
+                                ?: "Unable to submit drafts. Your drafts and photos remain saved locally."
+                        )
+                    }
+                }
+            }
+            onCompleted()
+        }
+    }
+
     fun clearMessages() {
         _uiState.update { it.copy(errorMessage = null, infoMessage = null) }
     }
 
     private fun isActionInProgress(): Boolean {
         val state = _uiState.value
-        return state.submittingDraftId != null || state.deletingDraftId != null
+        return state.isSyncingAll || state.submittingDraftId != null || state.deletingDraftId != null
+    }
+
+    private suspend fun fallbackBatchSync(userId: Int): DraftBatchSyncResult {
+        val drafts = draftRepository.getDrafts(userId)
+        if (drafts.isEmpty()) {
+            return DraftBatchSyncResult(totalDrafts = 0, submittedCount = 0, failedCount = 0)
+        }
+        var submitted = 0
+        var failed = 0
+        var firstError: String? = null
+        for (draft in drafts) {
+            when (val res = draftRepository.submitDraft(userId, draft.id)) {
+                is Resource.Success -> submitted += 1
+                is Resource.Error -> {
+                    failed += 1
+                    if (firstError == null) firstError = res.message
+                }
+                is Resource.Loading -> Unit
+            }
+        }
+        return DraftBatchSyncResult(
+            totalDrafts = drafts.size,
+            submittedCount = submitted,
+            failedCount = failed,
+            firstErrorMessage = firstError
+        )
     }
 
     private suspend fun queryCurrentDrafts(userId: Int): List<ComplaintDraft> {
@@ -143,13 +238,15 @@ class DraftListViewModel(
     companion object {
         fun factory(
             draftRepository: DraftRepository,
-            categoryRepository: CategoryRepository
+            categoryRepository: CategoryRepository,
+            offlineSyncManager: OfflineSyncManager? = null
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 return DraftListViewModel(
                     draftRepository = draftRepository,
-                    categoryRepository = categoryRepository
+                    categoryRepository = categoryRepository,
+                    offlineSyncManager = offlineSyncManager
                 ) as T
             }
         }

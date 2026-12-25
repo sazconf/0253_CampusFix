@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Drafts
 import androidx.compose.material.icons.filled.Edit
@@ -62,7 +63,9 @@ fun DraftListTab(
     onEditDraftClick: (Long) -> Unit,
     onDeleteDraftConfirmed: (Long) -> Unit,
     onSubmitDraftClick: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isOnline: Boolean = true,
+    onSyncAllDraftsClick: () -> Unit = {}
 ) {
     var pendingDeleteDraft by remember { mutableStateOf<ComplaintDraft?>(null) }
 
@@ -118,20 +121,60 @@ fun DraftListTab(
         }
 
         item {
-            Button(
-                onClick = onCreateDraftClick,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(text = "CREATE NEW DRAFT")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onCreateDraftClick,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = "CREATE NEW DRAFT")
+                }
+
+                if (uiState.drafts.isNotEmpty()) {
+                    val canSyncAll = isOnline &&
+                        !uiState.isSyncingAll &&
+                        uiState.submittingDraftId == null &&
+                        uiState.deletingDraftId == null
+                    OutlinedButton(
+                        onClick = onSyncAllDraftsClick,
+                        enabled = canSyncAll,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                    ) {
+                        if (uiState.isSyncingAll) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(text = "SYNCING DRAFTS...")
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.CloudUpload,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isOnline) {
+                                    "SYNC ALL DRAFTS (${uiState.drafts.size})"
+                                } else {
+                                    "OFFLINE — CONNECT TO SYNC DRAFTS"
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -182,7 +225,9 @@ fun DraftListTab(
                 items = uiState.drafts,
                 key = { it.id }
             ) { draft ->
-                val isBusy = uiState.submittingDraftId != null || uiState.deletingDraftId != null
+                val isBusy = uiState.isSyncingAll ||
+                    uiState.submittingDraftId != null ||
+                    uiState.deletingDraftId != null
                 DraftCard(
                     draft = draft,
                     isSubmitting = uiState.submittingDraftId == draft.id,

@@ -205,7 +205,8 @@ fun CampusFixNavHost(
                 val draftListViewModel: DraftListViewModel = viewModel(
                     factory = DraftListViewModel.factory(
                         draftRepository = appContainer.draftRepository,
-                        categoryRepository = appContainer.categoryRepository
+                        categoryRepository = appContainer.categoryRepository,
+                        offlineSyncManager = appContainer.offlineSyncManager
                     )
                 )
                 val notificationsViewModel: NotificationsViewModel = viewModel(
