@@ -10,6 +10,7 @@ import com.sazconf.campusfix.data.remote.dto.ComplaintDto
 import com.sazconf.campusfix.data.remote.dto.ComplaintEnvelopeDto
 import com.sazconf.campusfix.data.remote.dto.ComplaintStatusHistoryDto
 import com.sazconf.campusfix.data.remote.dto.CompletionReportDto
+import com.sazconf.campusfix.data.remote.dto.CompletionReportEnvelopeDto
 import com.sazconf.campusfix.data.remote.dto.CreateUserRequest
 import com.sazconf.campusfix.data.remote.dto.DeleteComplaintDataDto
 import com.sazconf.campusfix.data.remote.dto.LoginRequest
@@ -23,6 +24,7 @@ import com.sazconf.campusfix.data.remote.dto.ReporterDashboardDto
 import com.sazconf.campusfix.data.remote.dto.RequestReworkRequest
 import com.sazconf.campusfix.data.remote.dto.ReworkDataDto
 import com.sazconf.campusfix.data.remote.dto.SoftDeleteUserDataDto
+import com.sazconf.campusfix.data.remote.dto.TechnicianDashboardDto
 import com.sazconf.campusfix.data.remote.dto.UpdateComplaintRequest
 import com.sazconf.campusfix.data.remote.dto.UpdateComplaintStatusRequest
 import com.sazconf.campusfix.data.remote.dto.UpdateUserRequest
@@ -145,6 +147,25 @@ interface ApiService {
 
     @GET("dashboard")
     suspend fun getAdminDashboard(): Response<ApiResponse<AdminDashboardDto>>
+
+    @GET("dashboard")
+    suspend fun getTechnicianDashboard(): Response<ApiResponse<TechnicianDashboardDto>>
+
+    // Technician Tasks & Completion Reports
+    @GET("technician/tasks")
+    suspend fun getTechnicianTasks(
+        @Query("search") search: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("per_page") perPage: Int = 50
+    ): Response<ApiResponse<List<ComplaintDto>>>
+
+    @Multipart
+    @POST("complaints/{id}/completion-report")
+    suspend fun submitCompletionReport(
+        @Path("id") id: Int,
+        @Part("remark") remark: RequestBody,
+        @Part photo: MultipartBody.Part
+    ): Response<ApiResponse<CompletionReportEnvelopeDto>>
 
     // Notifications
     @GET("notifications")

@@ -15,6 +15,7 @@ import com.sazconf.campusfix.data.remote.dto.ComplaintDto
 import com.sazconf.campusfix.data.remote.dto.ComplaintEnvelopeDto
 import com.sazconf.campusfix.data.remote.dto.ComplaintStatusHistoryDto
 import com.sazconf.campusfix.data.remote.dto.CompletionReportDto
+import com.sazconf.campusfix.data.remote.dto.CompletionReportEnvelopeDto
 import com.sazconf.campusfix.data.remote.dto.CreateUserRequest
 import com.sazconf.campusfix.data.remote.dto.DeleteComplaintDataDto
 import com.sazconf.campusfix.data.remote.dto.LoginRequest
@@ -29,6 +30,7 @@ import com.sazconf.campusfix.data.remote.dto.ReporterDashboardDto
 import com.sazconf.campusfix.data.remote.dto.RequestReworkRequest
 import com.sazconf.campusfix.data.remote.dto.ReworkDataDto
 import com.sazconf.campusfix.data.remote.dto.SoftDeleteUserDataDto
+import com.sazconf.campusfix.data.remote.dto.TechnicianDashboardDto
 import com.sazconf.campusfix.data.remote.dto.UpdateComplaintRequest
 import com.sazconf.campusfix.data.remote.dto.UpdateComplaintStatusRequest
 import com.sazconf.campusfix.data.remote.dto.UpdateUserRequest
@@ -358,6 +360,9 @@ class AdminRepositoryTest {
         override suspend fun getComplaintPhoto(id: Int): Response<ResponseBody> = error("Unused")
         override suspend fun getCompletionReportPhoto(id: Int): Response<ResponseBody> = error("Unused")
         override suspend fun getReporterDashboard(): Response<ApiResponse<ReporterDashboardDto>> = error("Unused")
+        override suspend fun getTechnicianDashboard(): Response<ApiResponse<TechnicianDashboardDto>> = error("Unused")
+        override suspend fun getTechnicianTasks(search: String?, page: Int, perPage: Int): Response<ApiResponse<List<ComplaintDto>>> = error("Unused")
+        override suspend fun submitCompletionReport(id: Int, remark: RequestBody, photo: MultipartBody.Part): Response<ApiResponse<CompletionReportEnvelopeDto>> = error("Unused")
         override suspend fun getNotifications(page: Int, perPage: Int): Response<ApiResponse<List<NotificationDto>>> = error("Unused")
         override suspend fun markNotificationRead(id: Int): Response<ApiResponse<NotificationEnvelopeDto>> = error("Unused")
     }

@@ -5,6 +5,8 @@ import com.sazconf.campusfix.domain.model.AdminDashboardSummary
 import com.sazconf.campusfix.domain.model.AdminUserCounts
 import com.sazconf.campusfix.domain.model.ReporterComplaintCounts
 import com.sazconf.campusfix.domain.model.ReporterDashboardSummary
+import com.sazconf.campusfix.domain.model.TechnicianDashboardSummary
+import com.sazconf.campusfix.domain.model.TechnicianTaskCounts
 
 data class ReporterDashboardCountsDto(
     @SerializedName("total") val total: Int = 0,
@@ -57,5 +59,36 @@ data class AdminDashboardDto(
         counts = counts?.toDomain() ?: ReporterComplaintCounts(),
         users = users?.toDomain() ?: AdminUserCounts(),
         recentComplaints = recentComplaints?.map { it.toDomain() } ?: emptyList()
+    )
+}
+
+data class TechnicianDashboardCountsDto(
+    @SerializedName("active_assigned_tasks") val activeAssignedTasks: Int = 0,
+    @SerializedName("completed_tasks") val completedTasks: Int = 0,
+    @SerializedName("closed_tasks") val closedTasks: Int = 0,
+    @SerializedName("total_reports_submitted") val totalReportsSubmitted: Int = 0,
+    @SerializedName("pending_reports") val pendingReports: Int = 0,
+    @SerializedName("approved_reports") val approvedReports: Int = 0,
+    @SerializedName("rework_requested") val reworkRequested: Int = 0
+) {
+    fun toDomain(): TechnicianTaskCounts = TechnicianTaskCounts(
+        activeAssignedTasks = activeAssignedTasks,
+        completedTasks = completedTasks,
+        closedTasks = closedTasks,
+        totalReportsSubmitted = totalReportsSubmitted,
+        pendingReports = pendingReports,
+        approvedReports = approvedReports,
+        reworkRequested = reworkRequested
+    )
+}
+
+data class TechnicianDashboardDto(
+    @SerializedName("role") val role: String? = null,
+    @SerializedName("counts") val counts: TechnicianDashboardCountsDto? = null,
+    @SerializedName("recent_tasks") val recentTasks: List<ComplaintDto>? = null
+) {
+    fun toDomain(): TechnicianDashboardSummary = TechnicianDashboardSummary(
+        counts = counts?.toDomain() ?: TechnicianTaskCounts(),
+        recentTasks = recentTasks?.map { it.toDomain() } ?: emptyList()
     )
 }
