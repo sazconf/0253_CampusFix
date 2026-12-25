@@ -1,6 +1,7 @@
 package com.sazconf.campusfix.feature.reporter
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -17,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.sazconf.campusfix.core.ui.components.ConnectivityStatusBanner
 import com.sazconf.campusfix.domain.model.User
 
 /**
@@ -39,7 +41,8 @@ fun ReporterDashboardScreen(
     onNavigateToEditDraft: (Long) -> Unit,
     onNavigateToComplaintDetail: (Int) -> Unit,
     onLogoutClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isOnline: Boolean = true
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(ReporterTab.HOME) }
 
@@ -101,71 +104,78 @@ fun ReporterDashboardScreen(
         },
         modifier = modifier.fillMaxSize()
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            when (selectedTab) {
-                ReporterTab.HOME -> {
-                    ReporterHomeTab(
-                        user = user,
-                        uiState = dashboardState,
-                        onRefresh = { dashboardViewModel.loadDashboard(user.id) },
-                        onSubmitComplaintClick = onNavigateToSubmitComplaint,
-                        onMyComplaintsClick = { selectedTab = ReporterTab.COMPLAINTS },
-                        onMyDraftsClick = { selectedTab = ReporterTab.DRAFTS },
-                        onComplaintClick = onNavigateToComplaintDetail
-                    )
-                }
+            ConnectivityStatusBanner(isOnline = isOnline)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .weight(1f)
+            ) {
+                when (selectedTab) {
+                    ReporterTab.HOME -> {
+                        ReporterHomeTab(
+                            user = user,
+                            uiState = dashboardState,
+                            onRefresh = { dashboardViewModel.loadDashboard(user.id) },
+                            onSubmitComplaintClick = onNavigateToSubmitComplaint,
+                            onMyComplaintsClick = { selectedTab = ReporterTab.COMPLAINTS },
+                            onMyDraftsClick = { selectedTab = ReporterTab.DRAFTS },
+                            onComplaintClick = onNavigateToComplaintDetail
+                        )
+                    }
 
-                ReporterTab.COMPLAINTS -> {
-                    MyComplaintsTab(
-                        uiState = complaintsState,
-                        onSearchQueryChange = myComplaintsViewModel::onSearchQueryChange,
-                        onApplySearch = myComplaintsViewModel::applySearch,
-                        onStatusSelected = myComplaintsViewModel::onStatusFilterSelected,
-                        onCategorySelected = myComplaintsViewModel::onCategoryFilterSelected,
-                        onClearFilters = myComplaintsViewModel::clearFilters,
-                        onRefresh = myComplaintsViewModel::refreshComplaints,
-                        onComplaintClick = onNavigateToComplaintDetail
-                    )
-                }
+                    ReporterTab.COMPLAINTS -> {
+                        MyComplaintsTab(
+                            uiState = complaintsState,
+                            onSearchQueryChange = myComplaintsViewModel::onSearchQueryChange,
+                            onApplySearch = myComplaintsViewModel::applySearch,
+                            onStatusSelected = myComplaintsViewModel::onStatusFilterSelected,
+                            onCategorySelected = myComplaintsViewModel::onCategoryFilterSelected,
+                            onClearFilters = myComplaintsViewModel::clearFilters,
+                            onRefresh = myComplaintsViewModel::refreshComplaints,
+                            onComplaintClick = onNavigateToComplaintDetail
+                        )
+                    }
 
-                ReporterTab.DRAFTS -> {
-                    DraftListTab(
-                        uiState = draftsState,
-                        onSearchQueryChange = { query ->
-                            draftListViewModel.onSearchQueryChange(user.id, query)
-                        },
-                        onCreateDraftClick = onNavigateToSubmitComplaint,
-                        onEditDraftClick = onNavigateToEditDraft,
-                        onDeleteDraftConfirmed = { draftId ->
-                            draftListViewModel.deleteDraft(user.id, draftId)
-                            dashboardViewModel.refreshLocalDraftCount(user.id)
-                        },
-                        onSubmitDraftClick = { draftId ->
-                            draftListViewModel.submitDraft(user.id, draftId)
-                            dashboardViewModel.refreshLocalDraftCount(user.id)
-                        }
-                    )
-                }
+                    ReporterTab.DRAFTS -> {
+                        DraftListTab(
+                            uiState = draftsState,
+                            onSearchQueryChange = { query ->
+                                draftListViewModel.onSearchQueryChange(user.id, query)
+                            },
+                            onCreateDraftClick = onNavigateToSubmitComplaint,
+                            onEditDraftClick = onNavigateToEditDraft,
+                            onDeleteDraftConfirmed = { draftId ->
+                                draftListViewModel.deleteDraft(user.id, draftId)
+                                dashboardViewModel.refreshLocalDraftCount(user.id)
+                            },
+                            onSubmitDraftClick = { draftId ->
+                                draftListViewModel.submitDraft(user.id, draftId)
+                                dashboardViewModel.refreshLocalDraftCount(user.id)
+                            }
+                        )
+                    }
 
-                ReporterTab.NOTIFICATIONS -> {
-                    NotificationsTab(
-                        uiState = notificationsState,
-                        onRefresh = notificationsViewModel::loadNotifications,
-                        onMarkAsRead = notificationsViewModel::markAsRead,
-                        onOpenComplaint = onNavigateToComplaintDetail
-                    )
-                }
+                    ReporterTab.NOTIFICATIONS -> {
+                        NotificationsTab(
+                            uiState = notificationsState,
+                            onRefresh = notificationsViewModel::loadNotifications,
+                            onMarkAsRead = notificationsViewModel::markAsRead,
+                            onOpenComplaint = onNavigateToComplaintDetail
+                        )
+                    }
 
-                ReporterTab.ACCOUNT -> {
-                    ReporterAccountTab(
-                        user = user,
-                        isLoggingOut = isLoggingOut,
-                        onLogoutClick = onLogoutClick
-                    )
+                    ReporterTab.ACCOUNT -> {
+                        ReporterAccountTab(
+                            user = user,
+                            isLoggingOut = isLoggingOut,
+                            onLogoutClick = onLogoutClick
+                        )
+                    }
                 }
             }
         }

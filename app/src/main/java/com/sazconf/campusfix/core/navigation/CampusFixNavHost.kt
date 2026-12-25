@@ -85,8 +85,15 @@ fun CampusFixNavHost(
         factory = SessionViewModel.factory(authRepository)
     )
     val sessionState by sessionViewModel.sessionState.collectAsState()
+    val isOnline by appContainer.connectivityMonitor.isOnline.collectAsState()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+
+    LaunchedEffect(isOnline, sessionState) {
+        if (isOnline && sessionState is SessionUiState.Authenticated) {
+            appContainer.offlineSyncManager.syncCategoriesIfOnline(forceRefresh = true)
+        }
+    }
 
     LaunchedEffect(sessionState, currentRoute) {
         when (val state = sessionState) {
@@ -244,7 +251,8 @@ fun CampusFixNavHost(
                             launchSingleTop = true
                         }
                     },
-                    onLogoutClick = sessionViewModel::logout
+                    onLogoutClick = sessionViewModel::logout,
+                    isOnline = isOnline
                 )
             } else {
                 AuthLoadingScreen()
@@ -393,7 +401,8 @@ fun CampusFixNavHost(
                             launchSingleTop = true
                         }
                     },
-                    onLogoutClick = sessionViewModel::logout
+                    onLogoutClick = sessionViewModel::logout,
+                    isOnline = isOnline
                 )
             } else {
                 AuthLoadingScreen()
@@ -545,7 +554,8 @@ fun CampusFixNavHost(
                             launchSingleTop = true
                         }
                     },
-                    onLogoutClick = sessionViewModel::logout
+                    onLogoutClick = sessionViewModel::logout,
+                    isOnline = isOnline
                 )
             } else {
                 AuthLoadingScreen()

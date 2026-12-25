@@ -1,6 +1,7 @@
 package com.sazconf.campusfix.feature.admin
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -17,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.sazconf.campusfix.core.ui.components.ConnectivityStatusBanner
 import com.sazconf.campusfix.domain.model.User
 import com.sazconf.campusfix.feature.reporter.NotificationsTab
 import com.sazconf.campusfix.feature.reporter.NotificationsViewModel
@@ -41,7 +43,8 @@ fun AdminDashboardScreen(
     onNavigateToEditComplaint: (Int) -> Unit,
     onNavigateToComplaintDetail: (Int) -> Unit,
     onLogoutClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isOnline: Boolean = true
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(AdminTab.DASHBOARD) }
 
@@ -99,11 +102,17 @@ fun AdminDashboardScreen(
         },
         modifier = modifier.fillMaxSize()
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            ConnectivityStatusBanner(isOnline = isOnline)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .weight(1f)
+            ) {
             when (selectedTab) {
                 AdminTab.DASHBOARD -> {
                     AdminHomeTab(
@@ -165,6 +174,7 @@ fun AdminDashboardScreen(
                         onLogoutClick = onLogoutClick
                     )
                 }
+            }
             }
         }
     }
