@@ -4,17 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,7 +28,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
 import com.sazconf.campusfix.core.di.AppContainer
-import com.sazconf.campusfix.domain.model.User
 import com.sazconf.campusfix.domain.model.UserRole
 import com.sazconf.campusfix.feature.admin.AdminComplaintDetailScreen
 import com.sazconf.campusfix.feature.admin.AdminComplaintDetailViewModel
@@ -59,6 +54,15 @@ import com.sazconf.campusfix.feature.reporter.ReporterDashboardViewModel
 import com.sazconf.campusfix.feature.reporter.ReporterTab
 import com.sazconf.campusfix.feature.reporter.SubmitComplaintScreen
 import com.sazconf.campusfix.feature.reporter.SubmitComplaintViewModel
+import com.sazconf.campusfix.feature.technician.ReportSubmittedScreen
+import com.sazconf.campusfix.feature.technician.SubmitCompletionReportScreen
+import com.sazconf.campusfix.feature.technician.SubmitCompletionReportViewModel
+import com.sazconf.campusfix.feature.technician.TechnicianDashboardScreen
+import com.sazconf.campusfix.feature.technician.TechnicianDashboardViewModel
+import com.sazconf.campusfix.feature.technician.TechnicianTab
+import com.sazconf.campusfix.feature.technician.TechnicianTaskDetailScreen
+import com.sazconf.campusfix.feature.technician.TechnicianTaskDetailViewModel
+import com.sazconf.campusfix.feature.technician.TechnicianTasksViewModel
 
 private const val KEY_REGISTERED_EMAIL = "registered_email"
 private const val KEY_REPORTER_TARGET_TAB = "reporter_target_tab"
@@ -66,6 +70,9 @@ private const val KEY_REPORTER_REFRESH_SIGNAL = "reporter_refresh_signal"
 private const val KEY_ADMIN_TARGET_TAB = "admin_target_tab"
 private const val KEY_ADMIN_REFRESH_SIGNAL = "admin_refresh_signal"
 private const val KEY_ADMIN_DETAIL_REFRESH_SIGNAL = "admin_detail_refresh_signal"
+private const val KEY_TECH_TARGET_TAB = "tech_target_tab"
+private const val KEY_TECH_REFRESH_SIGNAL = "tech_refresh_signal"
+private const val KEY_TECH_DETAIL_REFRESH_SIGNAL = "tech_detail_refresh_signal"
 
 @Composable
 fun CampusFixNavHost(
@@ -492,14 +499,195 @@ fun CampusFixNavHost(
             }
         }
 
-        composable(Screen.TechnicianDashboard.route) {
+        composable(Screen.TechnicianDashboard.route) { backStackEntry ->
             val authenticated = sessionState as? SessionUiState.Authenticated
             if (authenticated != null && authenticated.session.user.role == UserRole.TECHNICIAN) {
-                RoleDashboardPlaceholder(
-                    title = "Technician Dashboard",
+                val dashboardViewModel: TechnicianDashboardViewModel = viewModel(
+                    factory = TechnicianDashboardViewModel.factory(
+                        technicianRepository = appContainer.technicianRepository,
+                        notificationRepository = appContainer.notificationRepository
+                    )
+                )
+                val tasksViewModel: TechnicianTasksViewModel = viewModel(
+                    factory = TechnicianTasksViewModel.factory(
+                        technicianRepository = appContainer.technicianRepository
+                    )
+                )
+                val notificationsViewModel: NotificationsViewModel = viewModel(
+                    factory = NotificationsViewModel.factory(
+                        notificationRepository = appContainer.notificationRepository
+                    )
+                )
+
+                val requestedTabName by backStackEntry.savedStateHandle
+                    .getStateFlow<String?>(KEY_TECH_TARGET_TAB, null)
+                    .collectAsState()
+                val refreshSignal by backStackEntry.savedStateHandle
+                    .getStateFlow(KEY_TECH_REFRESH_SIGNAL, 0)
+                    .collectAsState()
+                val requestedTab = requestedTabName?.let { name ->
+                    TechnicianTab.entries.firstOrNull { it.name == name }
+                }
+
+                TechnicianDashboardScreen(
                     user = authenticated.session.user,
                     isLoggingOut = authenticated.isLoggingOut,
-                    onLogout = sessionViewModel::logout
+                    dashboardViewModel = dashboardViewModel,
+                    tasksViewModel = tasksViewModel,
+                    notificationsViewModel = notificationsViewModel,
+                    requestedTab = requestedTab,
+                    refreshSignal = refreshSignal,
+                    onRequestedTabConsumed = {
+                        backStackEntry.savedStateHandle[KEY_TECH_TARGET_TAB] = null
+                    },
+                    onNavigateToTaskDetail = { complaintId ->
+                        navController.navigate(Screen.TechnicianTaskDetail.createRoute(complaintId)) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onLogoutClick = sessionViewModel::logout
+                )
+            } else {
+                AuthLoadingScreen()
+            }
+        }
+
+        composable(
+            route = Screen.TechnicianTaskDetail.route,
+            arguments = listOf(
+                navArgument(Screen.TechnicianTaskDetail.ARG_COMPLAINT_ID) {
+                    type = NavType.IntType
+                }
+            )
+        ) { backStackEntry ->
+            val authenticated = sessionState as? SessionUiState.Authenticated
+            if (authenticated != null && authenticated.session.user.role == UserRole.TECHNICIAN) {
+                val complaintId = backStackEntry.arguments?.getInt(Screen.TechnicianTaskDetail.ARG_COMPLAINT_ID) ?: 0
+                val detailViewModel: TechnicianTaskDetailViewModel = viewModel(
+                    factory = TechnicianTaskDetailViewModel.factory(
+                        complaintRepository = appContainer.complaintRepository
+                    )
+                )
+                val detailRefreshSignal by backStackEntry.savedStateHandle
+                    .getStateFlow(KEY_TECH_DETAIL_REFRESH_SIGNAL, 0)
+                    .collectAsState()
+
+                LaunchedEffect(detailRefreshSignal) {
+                    if (detailRefreshSignal > 0) {
+                        detailViewModel.loadTask(complaintId)
+                    }
+                }
+
+                TechnicianTaskDetailScreen(
+                    complaintId = complaintId,
+                    viewModel = detailViewModel,
+                    onSubmitReportClick = { id, title ->
+                        navController.navigate(Screen.TechnicianSubmitReport.createRoute(id, title)) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onBackClick = {
+                        val previousHandle = navController.previousBackStackEntry?.savedStateHandle
+                        val prevSignal = previousHandle?.get<Int>(KEY_TECH_REFRESH_SIGNAL) ?: 0
+                        previousHandle?.set(KEY_TECH_REFRESH_SIGNAL, prevSignal + 1)
+                        navController.popBackStack()
+                    }
+                )
+            } else {
+                AuthLoadingScreen()
+            }
+        }
+
+        composable(
+            route = Screen.TechnicianSubmitReport.route,
+            arguments = listOf(
+                navArgument(Screen.TechnicianSubmitReport.ARG_COMPLAINT_ID) {
+                    type = NavType.IntType
+                },
+                navArgument(Screen.TechnicianSubmitReport.ARG_TITLE) {
+                    type = NavType.StringType
+                    defaultValue = ""
+                }
+            )
+        ) { backStackEntry ->
+            val authenticated = sessionState as? SessionUiState.Authenticated
+            if (authenticated != null && authenticated.session.user.role == UserRole.TECHNICIAN) {
+                val complaintId = backStackEntry.arguments?.getInt(Screen.TechnicianSubmitReport.ARG_COMPLAINT_ID) ?: 0
+                val encodedTitle = backStackEntry.arguments?.getString(Screen.TechnicianSubmitReport.ARG_TITLE)
+                val complaintTitle = Screen.decodeQueryParam(encodedTitle)
+                val submitViewModel: SubmitCompletionReportViewModel = viewModel(
+                    factory = SubmitCompletionReportViewModel.factory(
+                        technicianRepository = appContainer.technicianRepository,
+                        localPhotoStorage = appContainer.localPhotoStorage
+                    )
+                )
+
+                SubmitCompletionReportScreen(
+                    complaintId = complaintId,
+                    complaintTitle = complaintTitle,
+                    viewModel = submitViewModel,
+                    onSubmitted = { id, title ->
+                        val previousHandle = navController.previousBackStackEntry?.savedStateHandle
+                        val prevDetailSignal = previousHandle?.get<Int>(KEY_TECH_DETAIL_REFRESH_SIGNAL) ?: 0
+                        previousHandle?.set(KEY_TECH_DETAIL_REFRESH_SIGNAL, prevDetailSignal + 1)
+
+                        navController.navigate(Screen.TechnicianReportSubmitted.createRoute(id, title)) {
+                            popUpTo(Screen.TechnicianSubmitReport.route) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    },
+                    onCancel = {
+                        navController.popBackStack()
+                    }
+                )
+            } else {
+                AuthLoadingScreen()
+            }
+        }
+
+        composable(
+            route = Screen.TechnicianReportSubmitted.route,
+            arguments = listOf(
+                navArgument(Screen.TechnicianReportSubmitted.ARG_COMPLAINT_ID) {
+                    type = NavType.IntType
+                },
+                navArgument(Screen.TechnicianReportSubmitted.ARG_TITLE) {
+                    type = NavType.StringType
+                    defaultValue = ""
+                }
+            )
+        ) { backStackEntry ->
+            val authenticated = sessionState as? SessionUiState.Authenticated
+            if (authenticated != null && authenticated.session.user.role == UserRole.TECHNICIAN) {
+                val complaintId = backStackEntry.arguments?.getInt(Screen.TechnicianReportSubmitted.ARG_COMPLAINT_ID) ?: 0
+                val encodedTitle = backStackEntry.arguments?.getString(Screen.TechnicianReportSubmitted.ARG_TITLE)
+                val complaintTitle = Screen.decodeQueryParam(encodedTitle)
+
+                val navigateBackToTechnicianTab: (TechnicianTab) -> Unit = { targetTab ->
+                    val dashboardEntry = runCatching {
+                        navController.getBackStackEntry(Screen.TechnicianDashboard.route)
+                    }.getOrNull()
+                    dashboardEntry?.savedStateHandle?.set(KEY_TECH_TARGET_TAB, targetTab.name)
+                    val prevSignal = dashboardEntry?.savedStateHandle?.get<Int>(KEY_TECH_REFRESH_SIGNAL) ?: 0
+                    dashboardEntry?.savedStateHandle?.set(KEY_TECH_REFRESH_SIGNAL, prevSignal + 1)
+
+                    val popped = navController.popBackStack(
+                        route = Screen.TechnicianDashboard.route,
+                        inclusive = false
+                    )
+                    if (!popped) {
+                        navController.navigate(Screen.TechnicianDashboard.route) {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                }
+
+                ReportSubmittedScreen(
+                    complaintId = complaintId,
+                    complaintTitle = complaintTitle,
+                    onBackToTasks = { navigateBackToTechnicianTab(TechnicianTab.TASKS) },
+                    onViewDashboard = { navigateBackToTechnicianTab(TechnicianTab.DASHBOARD) }
                 )
             } else {
                 AuthLoadingScreen()
@@ -509,65 +697,30 @@ fun CampusFixNavHost(
 }
 
 @Composable
-private fun AuthLoadingScreen() {
-    Surface(modifier = Modifier.fillMaxSize()) {
+private fun AuthLoadingScreen(modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             Icon(
                 imageVector = Icons.Default.Build,
                 contentDescription = "CampusFix",
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(56.dp)
+                modifier = Modifier.size(64.dp)
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = "CampusFix",
                 style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.onBackground
             )
             Spacer(modifier = Modifier.height(24.dp))
             CircularProgressIndicator()
-        }
-    }
-}
-
-@Composable
-private fun RoleDashboardPlaceholder(
-    title: String,
-    user: User,
-    isLoggingOut: Boolean,
-    onLogout: () -> Unit
-) {
-    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "${user.name} (${user.email})",
-                style = MaterialTheme.typography.bodyLarge
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-            Button(
-                onClick = onLogout,
-                enabled = !isLoggingOut,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (isLoggingOut) "Signing out..." else "Sign Out")
-            }
         }
     }
 }

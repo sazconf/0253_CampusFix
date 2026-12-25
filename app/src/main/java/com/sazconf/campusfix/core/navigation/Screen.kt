@@ -1,6 +1,8 @@
 package com.sazconf.campusfix.core.navigation
 
 import com.sazconf.campusfix.domain.model.UserRole
+import java.net.URLDecoder
+import java.net.URLEncoder
 
 sealed class Screen(val route: String) {
     data object Splash : Screen("splash")
@@ -33,8 +35,34 @@ sealed class Screen(val route: String) {
     }
 
     data object TechnicianDashboard : Screen("technician_dashboard")
+    data object TechnicianTaskDetail : Screen("technician_task_detail/{complaintId}") {
+        const val ARG_COMPLAINT_ID = "complaintId"
+        fun createRoute(complaintId: Int): String = "technician_task_detail/$complaintId"
+    }
+
+    data object TechnicianSubmitReport : Screen("technician_submit_report/{complaintId}?title={title}") {
+        const val ARG_COMPLAINT_ID = "complaintId"
+        const val ARG_TITLE = "title"
+        fun createRoute(complaintId: Int, title: String = ""): String =
+            "technician_submit_report/$complaintId?title=${encodeQueryParam(title)}"
+    }
+
+    data object TechnicianReportSubmitted : Screen("technician_report_submitted/{complaintId}?title={title}") {
+        const val ARG_COMPLAINT_ID = "complaintId"
+        const val ARG_TITLE = "title"
+        fun createRoute(complaintId: Int, title: String = ""): String =
+            "technician_report_submitted/$complaintId?title=${encodeQueryParam(title)}"
+    }
 
     companion object {
+        fun encodeQueryParam(value: String): String =
+            URLEncoder.encode(value, Charsets.UTF_8.name())
+
+        fun decodeQueryParam(value: String?): String {
+            if (value.isNullOrEmpty()) return ""
+            return runCatching { URLDecoder.decode(value, Charsets.UTF_8.name()) }.getOrDefault(value)
+        }
+
         fun dashboardForRole(role: UserRole): Screen = when (role) {
             UserRole.REPORTER -> ReporterDashboard
             UserRole.ADMIN -> AdminDashboard
@@ -50,7 +78,10 @@ sealed class Screen(val route: String) {
                 UserRole.ADMIN -> route == AdminDashboard.route ||
                     route.startsWith("admin_complaint_form") ||
                     route.startsWith("admin_complaint_detail")
-                UserRole.TECHNICIAN -> route == TechnicianDashboard.route
+                UserRole.TECHNICIAN -> route == TechnicianDashboard.route ||
+                    route.startsWith("technician_task_detail") ||
+                    route.startsWith("technician_submit_report") ||
+                    route.startsWith("technician_report_submitted")
             }
         }
     }
